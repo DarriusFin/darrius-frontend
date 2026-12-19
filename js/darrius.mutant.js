@@ -204,6 +204,9 @@
 
   function clear(ctx, w, h) { ctx.clearRect(0, 0, w, h); }
 
+  // Leave space for the title and both arrow tips on small displays.
+  const compact = matchMedia('(max-width: 760px), (max-width: 960px) and (pointer: coarse)');
+  const amplitude = h => compact.matches ? Math.max(10, h / 2 - 16) : h * 0.42;
   function drawGrid(ctx, w, h) {
     ctx.save();
     ctx.strokeStyle = `rgba(255,255,255,${CFG.gridAlpha})`;
@@ -302,8 +305,8 @@
     if (!turns.length) return;
 
     const midY = h / 2;
-    const amp = h * 0.42;
-    const s = CFG.arrowSize;
+    const amp = amplitude(h);
+    const s = compact.matches ? 5 : CFG.arrowSize;
 
     for (const t of turns) {
       const p = seq[t.idx];
@@ -318,7 +321,7 @@
 
       // glow
       ctx.shadowColor = col;
-      ctx.shadowBlur = CFG.arrowGlow;
+      ctx.shadowBlur = compact.matches ? 0 : CFG.arrowGlow;
 
       drawArrowShape(ctx, Math.round(p.x), Math.round(yPos), dir, s);
 
@@ -342,18 +345,18 @@
     if (!last) return;
 
     const midY = h / 2;
-    const amp = h * 0.42;
+    const amp = amplitude(h);
     const dir = (last.v >= 0) ? +1 : -1;
     const col = (dir > 0) ? CFG.arrowUpColor : CFG.arrowDownColor;
 
     const yTip = midY - last.v * amp;
     const yPos = (dir > 0) ? (yTip - 10) : (yTip + 10);
-    const s = CFG.arrowSize;
+    const s = compact.matches ? 5 : CFG.arrowSize;
 
     ctx.save();
     ctx.globalAlpha = CFG.arrowAlpha;
     ctx.shadowColor = col;
-    ctx.shadowBlur = CFG.arrowGlow;
+    ctx.shadowBlur = compact.matches ? 0 : CFG.arrowGlow;
 
     drawArrowShape(ctx, Math.round(last.x), Math.round(yPos), dir, s);
 
@@ -371,15 +374,18 @@
   function render() {
     return safe(() => {
       const ctx = STATE.ctx;
-      const w = STATE.w, h = STATE.h;
+      const w = STATE.w, h = STATE.h - (compact.matches ? 18 : 0);
       if (!ctx || !w || !h) return;
 
       const snap = getSnapshot();
       const candles = pickCandles(snap);
 
-      clear(ctx, w, h);
-      drawGrid(ctx, w, h);
+      clear(ctx, w, STATE.h);
       drawTitle(ctx);
+      ctx.save();
+      if (compact.matches) ctx.translate(0,18);
+      try {
+      drawGrid(ctx, w, h);
 
       if (!candles || candles.length < 10) return;
 
@@ -407,6 +413,7 @@
         }
       }
 
+      if (compact.matches && useTimeToX && !drawPts.length) return;
       if (!drawPts.length) {
         const n = pts.length;
         const leftPad = 10, rightPad = 10;
@@ -419,7 +426,7 @@
 
       const barW = computeBarW(drawPts.length, w);
       const midY = h / 2;
-      const amp = h * 0.42;
+      const amp = amplitude(h);
 
       // bars
       for (const p of drawPts) {
@@ -435,6 +442,7 @@
       // arrows
       if (CFG.arrowMode === 'turns') renderTurningArrows(ctx, drawPts, w, h);
       else if (CFG.arrowMode === 'last') renderLastArrow(ctx, drawPts, h);
+      } finally { ctx.restore(); }
     });
   }
 
@@ -451,6 +459,7 @@
 
     safe(() => {
       window.addEventListener('darrius:chartUpdated', () => requestAnimationFrame(render));
+      window.addEventListener('darrius:mobile-range', render);
     });
 
     setInterval(render, CFG.tickMs);

@@ -229,9 +229,9 @@
         time: t,
         position: isBuy ? "belowBar" : "aboveBar",
         shape: "circle",
-        color: isBuy ? BADGE_STYLE.buyBg : BADGE_STYLE.sellBg,
+        color: compact.matches ? "transparent" : isBuy ? BADGE_STYLE.buyBg : BADGE_STYLE.sellBg,
         text: "",
-        size: (side === "B" || side === "S") ? 2 : 1,
+        size: compact.matches ? 1 : (side === "B" || side === "S") ? 2 : 1,
       });
     });
     return out;
@@ -394,6 +394,7 @@
 
       const timeToX = (t) => safeRun("badge_timeToX", () => chart.timeScale().timeToCoordinate(t));
       const priceToY = (p) => safeRun("badge_priceToY", () => candleSeries.priceToCoordinate(p));
+      const plotWidth = compact.matches ? chart.timeScale().width() : null;
 
       state.items.forEach((it) => {
         const x = timeToX(it.time);
@@ -403,20 +404,21 @@
         const y0 = priceToY(it.price);
         if (y0 == null) return;
 
-        const size = it.isMain ? BADGE_STYLE.sizeMain : BADGE_STYLE.sizeEarly;
+        const size = compact.matches ? 22 : it.isMain ? BADGE_STYLE.sizeMain : BADGE_STYLE.sizeEarly;
         const half = size * 0.5;
+        if (compact.matches && (x < 0 || x > plotWidth)) return;
         const offAbove = it.isMain ? BADGE_OFFSET_ABOVE_MAIN_PX : BADGE_OFFSET_ABOVE_EARLY_PX;
         const offBelow = it.isMain ? BADGE_OFFSET_BELOW_MAIN_PX : BADGE_OFFSET_BELOW_EARLY_PX;
 
         const y = it.isSell
-          ? (y0 - half - offAbove)
-          : (y0 + half + offBelow);
+          ? (y0 - half - (compact.matches ? 10 : offAbove))
+          : (y0 + half + (compact.matches ? 10 : offBelow));
 
         const d = document.createElement("div");
         d.className = "darrius-badge " + (it.isBuy ? "buy" : "sell") + (it.isLastTwo ? " pulse" : "");
         d.style.width = size + "px";
         d.style.height = size + "px";
-        d.style.left = x + "px";
+        d.style.left = (compact.matches ? Math.max(half, Math.min(x, plotWidth - half)) : x) + "px";
         d.style.top = y + "px";
         d.style.fontSize = it.isMain ? "16px" : "14px";
 
@@ -643,6 +645,7 @@
   // -----------------------------
   // Ensure chart (v4/v5 compatible)
   // -----------------------------
+  const compact = matchMedia("(max-width: 760px), (max-width: 960px) and (pointer: coarse)");
   function ensureChart() {
     if (S.chart && S.candle) return true;
 
@@ -719,15 +722,40 @@
       aux.applyOptions ? aux.applyOptions({ color: LINE_COLORS.aux }) : null;
     });
 
+    // Preserve horizontal exploration when a mobile browser toolbar or keyboard resizes.
+    let wasCompact;
     function fit() {
       const r = el.getBoundingClientRect();
       chart.applyOptions({
         width: Math.max(1, Math.floor(r.width)),
         height: Math.max(1, Math.floor(r.height)),
       });
-      chart.timeScale().fitContent();
+      if (compact.matches !== wasCompact && (compact.matches || wasCompact === true)) {
+        if (S.lastSnapshot) setSeriesMarkersCompat(candle, mapSignalsToMarkers(S.lastSnapshot.signals));
+        chart.applyOptions({
+          handleScroll: { vertTouchDrag: !compact.matches },
+          rightPriceScale: { scaleMargins: compact.matches
+            ? { top: 0.16, bottom: 0.16 } : { top: 0.2, bottom: 0.1 } },
+        });
+        if (compact.matches) {
+          chart.timeScale().applyOptions({ barSpacing: 7, rightOffset: 2 });
+        } else if (wasCompact) {
+          chart.timeScale().applyOptions({ rightOffset: 0 });
+        }
+      }
+      wasCompact = compact.matches;
+      if (!compact.matches) chart.timeScale().fitContent();
     }
 
+    let pendingRange = false;
+    chart.timeScale().subscribeVisibleLogicalRangeChange(() => {
+      if (!compact.matches || pendingRange) return;
+      pendingRange = true;
+      requestAnimationFrame(() => {
+        pendingRange = false;
+        window.dispatchEvent(new Event("darrius:mobile-range"));
+      });
+    });
     S.ro = new ResizeObserver(() => fit());
     S.ro.observe(el);
     window.addEventListener("resize", fit);
@@ -832,6 +860,10 @@
       ts: Date.now(),
     };
 
+    if (compact.matches &&
+        (S.lastSnapshot?.symbol !== symbol || S.lastSnapshot?.tf !== tf)) {
+      S.chart.timeScale().scrollToPosition(2, false);
+    }
     S.lastSnapshot = snapshot;
     window.__DARRIUS_CHART_STATE__ = snapshot;
 
