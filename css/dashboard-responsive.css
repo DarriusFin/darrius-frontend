@@ -54,3 +54,174 @@ body { display:flex; flex-direction:column; height:100vh; height:100dvh; overflo
 .registrationGuide { display:flex; flex-wrap:wrap; gap:8px; margin:14px 0 18px; font-size:13px; }
 .registrationGuide a { font-weight:700; }
 #authStatusText { font-size:12px; line-height:1.7; }
+
+/* Phone dashboard. Keep the wide layout and its existing content order. */
+.phoneOnly, .phoneIcon { display:none; }
+#dashboardLinks, #symbolGroup, #quoteGroup { display:contents; }
+#dashboardLinks > * { flex-shrink:0; }
+
+@media (max-width:760px), (max-width:960px) and (pointer:coarse) {
+  html { height:auto; background:#0c121c; }
+  body {
+    --ink:#edf4fb; --secondary:#a2b1c2; --line:#223043; --mint:#56e3c3;
+    background:#0d1521; color:var(--ink); overflow:visible;
+    padding-bottom:env(safe-area-inset-bottom);
+    -webkit-text-size-adjust:100%;
+  }
+  .phoneOnly:not([hidden]) { display:inline-flex; }
+  .phoneIcon { display:block; width:20px; height:20px; fill:none; stroke:currentColor; stroke-width:1.8; stroke-linecap:round; stroke-linejoin:round; }
+  button, a { touch-action:manipulation; -webkit-tap-highlight-color:transparent; }
+  button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible { outline:2px solid var(--mint); outline-offset:-2px; }
+  input, select { font-size:16px; min-width:0; }
+  input:not([type=checkbox]), select, .btn, .btnGhost { min-height:44px; }
+  .phoneBtn, #chartActions .chartActionBtn {
+    width:44px; height:44px; padding:0; background:transparent; border:0; border-radius:10px;
+    justify-content:center; align-items:center; color:#c4d3e3; cursor:pointer;
+  }
+  .phoneBtn:active, #chartActions .chartActionBtn:active { background:#203448; }
+  #topbar {
+    min-height:56px; padding:6px 8px 6px 14px; gap:6px; flex-wrap:nowrap;
+    background:#0e1825; border-color:var(--line); position:relative; z-index:40;
+  }
+  #brand { flex:1 1 auto; gap:9px; }
+  .logoBox { width:32px; height:32px; flex:0 0 32px; border-radius:9px; border:0; box-shadow:none; }
+  #brandLine1 { font-size:0; letter-spacing:0; }
+  #brandLine1 .accent { font-size:19px; font-weight:760; letter-spacing:-.5px; }
+  #brandLine1 [data-i18n], #brandLine2, .languageIcon { display:none; }
+  #topRight { flex:0 0 auto; flex-wrap:nowrap; gap:2px; }
+  #languageTrigger { border:0; background:none; height:44px; padding:0 8px; font-weight:500; font-size:14px; color:var(--secondary); }
+  #dashboardLinks { display:none; }
+  #dashboardLinks.linksOpen {
+    display:flex; flex-direction:column; align-items:stretch; padding:10px 14px;
+    position:absolute; top:calc(100% - 3px); right:10px; width:min(290px,calc(100vw - 20px));
+    background:#142132; border:1px solid #304054; border-radius:14px; box-shadow:0 10px 30px #0006;
+    max-height:calc(100dvh - 66px); overflow:auto;
+  }
+  #dashboardLinks .pill, #copyright {
+    font:inherit; font-size:15px; display:flex; align-items:center; min-height:46px; padding:6px;
+    justify-content:flex-start; background:none; border:0; border-radius:0; color:var(--ink);
+  }
+  #dashboardLinks #statusBadge,#copyright { font-size:12px; line-height:1.5; color:var(--secondary); border-top:1px solid var(--line); }
+  #copyright { display:block; text-align:left; }
+  #main { display:flex; flex-direction:column; padding:0; gap:0; flex:0 0 auto; }
+  #chartPanel, #toolDock { background:#0d1521; border:0; border-radius:0; box-shadow:none; width:100%; height:auto; min-height:0; }
+  #chartTop {
+    display:grid; grid-template-columns:minmax(0,1fr) auto; align-items:center;
+    grid-template-areas:"price actions" "status unlock" "time time"; gap:0 6px;
+    padding:6px 10px 0 14px; background:transparent; border-color:var(--line);
+  }
+  #priceLine { grid-area:price; display:flex; align-items:flex-start; flex-direction:column; gap:0; }
+  #symbolGroup { display:flex; align-items:center; max-width:100%; min-height:42px; position:relative; }
+  #priceLine .sym { font-size:18px; font-weight:700; letter-spacing:.2px; color:var(--ink); overflow-wrap:anywhere; }
+  #phoneFind { width:34px; height:44px; flex:none; color:var(--secondary); }
+  #phoneFind::before { position:absolute; content:""; inset:0; }
+  #phoneFind .phoneIcon { width:17px; height:17px; }
+  #quoteGroup { display:flex; align-items:baseline; gap:8px; font-variant-numeric:tabular-nums; flex-wrap:wrap; max-width:100%; }
+  #priceText { font-size:clamp(25px,7.8vw,32px); font-weight:660; line-height:1.1; letter-spacing:-.8px; overflow-wrap:anywhere; }
+  #phoneChange { font-size:14px; font-weight:570; color:var(--secondary); }
+  #phoneChange[data-direction="up"] { color:var(--mint); }
+  #phoneChange[data-direction="down"] { color:#ff7d89; }
+  #phoneChange small { color:var(--secondary); font-weight:500; margin-left:5px; }
+  #phoneChange:empty { display:none; }
+  #chartActions { grid-area:actions; gap:0; align-self:start; margin-right:-4px; }
+  #chartActions .chartActionBtn { display:inline-flex; }
+  #chartActions .chartActionBtn span, #phoneFocus .collapse { display:none; }
+  #hintText { grid-area:status; margin:6px 0; font-size:12px; line-height:1.45; color:var(--secondary); }
+  #phoneUnlock { grid-area:unlock; min-height:44px; border:0; padding:0 6px; background:none; justify-self:end; align-items:center; font-size:13px; font-weight:600; color:var(--mint); }
+  #phoneSearch:not([hidden]) { grid-column:1/-1; grid-row:1; gap:6px; margin:8px 0; }
+  #phoneSearch button { border:none; background:transparent; border-radius:10px; padding:0 10px; color:inherit; font:inherit; font-size:14px; flex:none; }
+  #phoneSearch #phoneGo { color:#08271f; background:var(--mint); font-weight:650; }
+  #phoneQuery { text-transform:uppercase; }
+  .toolViewBody .field { margin-bottom:14px; }
+  .toolViewBody .field .label { font-size:14px; }
+  #chartPanel #hintText { font-size:12px; color:#9cb1c6; }
+  #chartTop.searching #priceLine, #chartTop.searching #chartActions { display:none; }
+  #tfQuick {
+    grid-area:time; display:grid; grid-template-columns:repeat(8,minmax(0,1fr)); gap:0;
+    margin:3px -5px 5px -9px; padding:0; background:#151f2e; border-radius:10px;
+  }
+  #tfQuick .tfBtn {
+    width:100%; min-width:0; height:44px; font-size:13px; font-weight:550; padding:0;
+    background:transparent; border:0; border-radius:9px; color:#b9c8dc; box-shadow:none;
+  }
+  #tfQuick .tfBtn.active { font-weight:700; background:#1a3d3f; color:#68f4d3; opacity:1!important; }
+  #chartPanel .panelBody { flex:none; height:auto; }
+  #chartWrap { height:clamp(265px,40svh,425px); flex:none; overflow:hidden; }
+  #chart { touch-action:pan-y; }
+  #darriusSigBadgeOverlay .darrius-badge {
+    font-size:11px!important;
+    box-shadow:0 0 0 2px #0d1521ab; filter:none; border-width:1px; animation:none;
+  }
+  #mutantPanel { flex:0 0 clamp(102px,13svh,135px); margin-top:0; border:0; border-top:1px solid var(--line); border-radius:0; background:#101927; }
+  body.chartFocus { overflow:hidden; }
+  .chartFocus #topbar, .chartFocus #toolDock, .chartFocus #updateAnnouncement, .chartFocus #phoneFocus .expand { display:none; }
+  .chartFocus #phoneFocus .collapse { display:block; }
+  .chartFocus #chartPanel { position:fixed; inset:0; height:100dvh; z-index:75; padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); overflow:auto; }
+  .chartFocus #chartPanel .panelBody { flex:1 0 230px; }
+  .chartFocus #chartWrap { flex:1 1 auto; height:auto; min-height:160px; }
+  .chartFocus #mutantPanel { flex-basis:clamp(90px,16svh,145px); }
+  #toolDock { display:flex; flex-direction:column; overflow:visible; scroll-margin-top:6px; }
+  #toolPanel { overflow:visible; border-right:0; }
+  #toolRail {
+    order:-1; display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:0;
+    position:sticky; top:0; z-index:25; padding:0; background:#101b2b; border-block:1px solid var(--line);
+  }
+  #toolRail .toolRailBtn {
+    flex-direction:column; gap:5px; width:100%; height:64px; color:#97adc2;
+    background:none; margin:0; border:0; border-bottom:2px solid transparent; font-size:12px; font-weight:540;
+  }
+  #toolRail .toolRailBtn svg { width:20px; height:20px; }
+  #toolRail .toolRailBtn.is-active { background:#142834; color:var(--mint); border-bottom-color:currentColor; }
+  .toolRailSpacer { display:none; }
+  #leftPanel .panelBody, #rightPanel .panelBody { padding:0; height:auto; }
+  .toolViewHeader { min-height:45px; font-size:15px; font-weight:640; padding:8px 16px; gap:10px; border:0; }
+  .toolViewMeta { text-align:right; color:var(--secondary); font-size:12px; font-weight:500; }
+  .toolViewBody { padding:8px 16px 18px; }
+  .toolViewFooter, .label, .small { font-size:13px; line-height:1.5; }
+  .toolViewFooter { margin-top:12px; padding-top:8px; border:0; }
+  .gaugeWrap { display:grid; grid-template-columns:auto 1fr; align-items:center; gap:22px; }
+  .gauge { width:96px; height:96px; background:#243348; }
+  .gauge::before { display:none; }
+  .gauge::after { inset:8px; }
+  .gauge .num { font-size:26px; font-weight:650; }
+  .gauge .lbl { font-size:11px; }
+  .gaugeWrap .kv { font-size:14px; line-height:1.5; font-variant-numeric:tabular-nums; }
+  #bullPct { color:var(--mint); }
+  .accountSectionMeta, #accountSignedInUser, .accountSectionTitle, .toolViewMeta { overflow-wrap:anywhere; min-width:0; }
+  .accountSectionHeader { flex-wrap:wrap; gap:6px; }
+  #toolPanel input, #toolPanel select, #toolPanel button, #toolPanel a { scroll-margin-top:75px; max-width:100%; }
+  .updateAnnouncement { position:relative; order:3; margin:0 12px 14px; border-radius:14px; padding:14px; background:#121f30; box-shadow:none; }
+  .updateAnnouncementBadge { display:none; }
+  #updateAnnouncement { display:grid; grid-template-columns:minmax(0,1fr) auto; align-items:center; padding-right:48px; }
+  #updateAnnouncement[hidden] { display:none; }
+  .updateAnnouncementContent { padding-right:0; }
+  .updateAnnouncementDesc { overflow-wrap:anywhere; }
+  #announcementCloseBtn { min-width:44px; min-height:44px; right:4px; top:4px; }
+  #announcementRankBtn { margin:0; min-height:44px; }
+  @media (orientation:portrait), (min-height:511px) {
+    #priceLine { grid-column:1/-1; }
+    #symbolGroup { max-width:calc(100% - 132px); }
+    #chartActions { z-index:1; }
+    #chartTop:has(#phoneUnlock[hidden]) #hintText { grid-column:1/-1; }
+    #chartTop:has(#phoneUnlock:not([hidden])) #hintText { grid-column:1/-1; padding-right:66px; }
+  }
+  @media (max-width:370px) {
+    #updateAnnouncement { grid-template-columns:minmax(0,1fr); }
+    #announcementRankBtn { justify-self:start; }
+  }
+  @media (max-height:510px) and (orientation:landscape) {
+    #chartTop { grid-template-areas:"price actions" "time time" "status unlock"; padding-top:0; }
+    #priceLine { flex-direction:row; align-items:center; gap:8px; flex-wrap:wrap; }
+    #priceText { font-size:22px; }
+    #chartWrap { height:65svh; }
+    .chartFocus #mutantPanel { display:none; }
+    .chartFocus #chartPanel .panelBody { flex:1 0 165px; }
+    @media (min-width:740px) {
+      .chartFocus #chartTop { grid-template-columns:minmax(0,1fr) minmax(320px,1fr) auto; grid-template-areas:"price time actions" "status status unlock"; }
+    }
+    .chartFocus #chartTop.searching #tfQuick { display:none; }
+  }
+  @media (prefers-reduced-motion:reduce) {
+    .tfBtn, .toolRailBtn, .chartActionBtn { transition:none; }
+  }
+}
