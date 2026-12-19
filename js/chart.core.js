@@ -265,6 +265,12 @@
       el: null,
       chartEl: null,
       items: [],
+      canvas: document.createElement("canvas"),
+      bars: [],
+      byTime: new Map(),
+      labels: new Map(),
+      indexes: [[], []],
+      minSpacing: 0.5,
       closeMap: null,
       subscribed: false,
     };
@@ -388,13 +394,202 @@
       return { items, closeMap };
     }
 
+    // Pack one side in time order. Pool neighboring labels until their
+    // centers are at least one pitch apart, without moving their wick anchors.
+    const diameter = 24, radius = diameter / 2, pitch = diameter + 5;
+    const edge = radius + 2;
+    const clamp = (v, min, max) => Math.max(min, Math.min(max, v));
+
+    function packRow(row, width, pitch) {
+      const groups = [];
+      for (let i = 0; i < row.length; i++) {
+        let start = i, sum = row[i].anchorX - i * pitch;
+        while (groups.length && groups.at(-1).mean > sum / (i - start + 1)) {
+          const prev = groups.pop();
+          start = prev.start;
+          sum += prev.sum;
+        }
+        groups.push({ start, sum, mean: sum / (i - start + 1) });
+      }
+      const end = width - edge - (row.length - 1) * pitch;
+      groups.forEach((group, idx) => {
+        const base = clamp(group.mean, edge, end);
+        const limit = groups[idx + 1]?.start ?? row.length;
+        for (let i = group.start; i < limit; i++) row[i].x = base + i * pitch;
+      });
+    }
+
+    function arrangeMobile(points, candles, width, height, spacing) {
+      const step = width < 285 ? 26 : pitch;
+      const capacity = 1 + Math.floor((width - 2 * edge) / step);
+      for (const buy of [false, true]) {
+        const side = points.filter(p => p.isBuy === buy);
+        if (!side.length) continue;
+        const lanes = Math.ceil(side.length / capacity);
+        const dir = buy ? 1 : -1;
+        for (let level = 0; level < lanes; level++) {
+          const row = side.filter((_, i) => i % lanes === level);
+          packRow(row, width, step);
+          for (const p of row) {
+            // Cover the entire route to the candle, including adjacent wicks.
+            const pad = radius + spacing / 2 + 1;
+            const left = Math.min(p.x, p.anchorX) - pad;
+            const right = Math.max(p.x, p.anchorX) + pad;
+            let outside = p.anchorY;
+            for (const c of candles) {
+              if (c.x < left || c.x > right) continue;
+              outside = buy ? Math.max(outside, c.low) : Math.min(outside, c.high);
+            }
+            p.outside = outside;
+          }
+          // Neighbors share a clear exit level. Stems run along their own
+          // x coordinates, then fan out in order above/below the wicks.
+          for (let start = 0; start < row.length;) {
+            let end = start + 1, outside = row[start].outside, shift = 0;
+            while (end < row.length && row[end].x - row[end-1].x <= step + 0.5) {
+              outside = buy ? Math.max(outside, row[end].outside) : Math.min(outside, row[end].outside);
+              end++;
+            }
+            for (let i = start; i < end; i++) shift = Math.max(shift, Math.abs(row[i].x - row[i].anchorX));
+            const gap = Math.min(32, 12 + shift * 0.42);
+            let y = clamp(outside + dir * (radius + gap), edge, height - edge);
+            if (lanes > 1) {
+              // Separate bands even when the entire chart is zoomed out.
+              const inset = edge + (lanes - 1 - level) * pitch;
+              y = buy ? height - inset : inset;
+            }
+            for (let i = start; i < end; i++) {
+              row[i].y = y;
+              row[i].elbow = outside + dir * 5;
+              row[i].radius = step === pitch ? radius : 11;
+            }
+            start = end;
+          }
+        }
+      }
+      return points;
+    }
+
+    function paintMobile(ctx, points) {
+      ctx.save();
+      ctx.lineJoin = "round";
+      ctx.lineWidth = 1.25;
+      for (const p of points) {
+        const dir = p.isBuy ? 1 : -1;
+        ctx.strokeStyle = ctx.fillStyle = p.isBuy ? "#ffcf52" : "#ff7985";
+        const y = p.anchorY + dir * 3;
+        ctx.beginPath();
+        ctx.moveTo(p.anchorX, y);
+        const target = p.y - dir * (p.radius - 1);
+        const bend = dir * (target - p.elbow) < 5 ? y : p.elbow;
+        ctx.lineTo(p.anchorX, bend);
+        ctx.lineTo(p.x, target);
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.arc(p.anchorX, y, 2, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      for (const p of points) {
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, p.radius, 0, Math.PI * 2);
+        ctx.lineWidth = 4;
+        ctx.strokeStyle = "#0d1521";
+        ctx.stroke();
+        ctx.fillStyle = p.isBuy ? BADGE_STYLE.buyBg : "#df3048";
+        ctx.fill();
+        ctx.lineWidth = 1;
+        ctx.strokeStyle = p.isBuy ? "#ffe5a2" : "#ffb8bf";
+        ctx.stroke();
+        ctx.fillStyle = p.isBuy ? BADGE_STYLE.buyText : BADGE_STYLE.sellText;
+        ctx.font = p.isMain ? "750 13px system-ui" : "700 12px system-ui";
+        ctx.fillText(p.side, p.x, p.y + 0.5);
+      }
+      ctx.restore();
+    }
+
+    function renderMobile(chart, series) {
+      const ts = chart.timeScale();
+      const width = ts.width(), height = state.chartEl.clientHeight - ts.height();
+      if (width < 2 * edge || height < 2 * edge) return;
+      const range = ts.getVisibleLogicalRange();
+      if (!range) return;
+      const spacing = width / (range.to - range.from + 1);
+      const candles = [], points = [];
+      // Project actual timestamps. At sub-pixel spacing the last visible
+      // candle center can fall outside the rounded logical range.
+      let from = 0, to = state.bars.length;
+      while (from < to) {
+        const mid = (from + to) >>> 1;
+        if (ts.timeToCoordinate(state.bars[mid].time) < -spacing) from = mid + 1;
+        else to = mid;
+      }
+      for (let i = from; i < state.bars.length; i++) {
+        const bar = state.bars[i];
+        const x = ts.timeToCoordinate(bar.time);
+        if (x == null) continue;
+        if (x > width + spacing) break;
+        const high = series.priceToCoordinate(bar.high);
+        const low = series.priceToCoordinate(bar.low);
+        if (high == null || low == null) continue;
+        candles.push({x, high, low});
+        if (x < 0 || x > width) continue;
+        for (const signal of state.byTime.get(Number(bar.time)) || []) {
+          points.push({...signal, anchorX:x, anchorY:signal.isBuy ? low : high});
+        }
+      }
+      const canvas = state.canvas, ratio = window.devicePixelRatio || 1;
+      if (canvas.parentNode !== state.el) state.el.replaceChildren(canvas);
+      const w = Math.round(width * ratio), h = Math.round(height * ratio);
+      if (canvas.width !== w || canvas.height !== h) {
+        canvas.width = w;
+        canvas.height = h;
+        canvas.style.width = width + "px";
+        canvas.style.height = height + "px";
+      }
+      const ctx = canvas.getContext("2d");
+      ctx.setTransform(w / width, 0, 0, h / height, 0, 0);
+      ctx.clearRect(0, 0, width, height);
+      paintMobile(ctx, arrangeMobile(points, candles, width, height, spacing));
+      const label = points.map(p => {
+        if (!state.labels.has(p.time)) state.labels.set(p.time, formatDisplayTimeByTF(p.time));
+        return p.side + " " + state.labels.get(p.time);
+      }).join(", ");
+      if (canvas.getAttribute("aria-label") !== label) canvas.setAttribute("aria-label", label);
+    }
+
+    // At the most compressed zoom, leave enough slots for every signal.
+    // Typical sparse data keeps the chart library's default minimum.
+    function updateZoomLimit(chart) {
+      const ts = chart.timeScale(), width = ts.width();
+      const height = state.chartEl.clientHeight - ts.height();
+      let minBarSpacing = 0.5;
+      if (compact.matches && width >= 2 * edge && height > 0) {
+        const capacity = 1 + Math.floor((width - 2 * edge) / (width < 285 ? 26 : pitch));
+        const maxRows = height >= 220 ? 2 : 1;
+        const limit = capacity * maxRows;
+        for (const indexes of state.indexes) {
+          for (let i = limit; i < indexes.length; i++) {
+            const span = indexes[i] - indexes[i - limit];
+            if (span > 0) minBarSpacing = Math.max(minBarSpacing, (width + 1) / span);
+          }
+        }
+      }
+      if (state.minSpacing !== minBarSpacing) {
+        state.minSpacing = minBarSpacing;
+        ts.applyOptions({minBarSpacing});
+      }
+    }
+
     function renderBadges(chart, candleSeries) {
       if (!state.el) return;
+      if (compact.matches) return renderMobile(chart, candleSeries);
       clear();
 
       const timeToX = (t) => safeRun("badge_timeToX", () => chart.timeScale().timeToCoordinate(t));
       const priceToY = (p) => safeRun("badge_priceToY", () => candleSeries.priceToCoordinate(p));
-      const plotWidth = compact.matches ? chart.timeScale().width() : null;
+
 
       state.items.forEach((it) => {
         const x = timeToX(it.time);
@@ -404,21 +599,20 @@
         const y0 = priceToY(it.price);
         if (y0 == null) return;
 
-        const size = compact.matches ? 22 : it.isMain ? BADGE_STYLE.sizeMain : BADGE_STYLE.sizeEarly;
+        const size = it.isMain ? BADGE_STYLE.sizeMain : BADGE_STYLE.sizeEarly;
         const half = size * 0.5;
-        if (compact.matches && (x < 0 || x > plotWidth)) return;
         const offAbove = it.isMain ? BADGE_OFFSET_ABOVE_MAIN_PX : BADGE_OFFSET_ABOVE_EARLY_PX;
         const offBelow = it.isMain ? BADGE_OFFSET_BELOW_MAIN_PX : BADGE_OFFSET_BELOW_EARLY_PX;
 
         const y = it.isSell
-          ? (y0 - half - (compact.matches ? 10 : offAbove))
-          : (y0 + half + (compact.matches ? 10 : offBelow));
+          ? (y0 - half - offAbove)
+          : (y0 + half + offBelow);
 
         const d = document.createElement("div");
         d.className = "darrius-badge " + (it.isBuy ? "buy" : "sell") + (it.isLastTwo ? " pulse" : "");
         d.style.width = size + "px";
         d.style.height = size + "px";
-        d.style.left = (compact.matches ? Math.max(half, Math.min(x, plotWidth - half)) : x) + "px";
+        d.style.left = x + "px";
         d.style.top = y + "px";
         d.style.fontSize = it.isMain ? "16px" : "14px";
 
@@ -435,20 +629,40 @@
       if (state.subscribed) return;
       state.subscribed = true;
 
+      let pending = false;
+      function schedule() {
+        if (pending) return;
+        pending = true;
+        requestAnimationFrame(() => {
+          pending = false;
+          safeRun("badge_redraw", () => renderBadges(chart, candleSeries));
+        });
+      }
       safeRun("badge_subscribe", () => {
+        const resize = () => {
+          updateZoomLimit(chart);
+          schedule();
+        };
+        chart.timeScale().subscribeSizeChange(resize);
+        chart.timeScale().subscribeVisibleLogicalRangeChange(() => {
+          if (compact.matches) schedule();
+        });
+        state.observer = new ResizeObserver(resize);
+        state.observer.observe(state.chartEl);
+        compact.addEventListener("change", resize);
+        state.chartEl.addEventListener("pointerup", schedule);
+        state.chartEl.addEventListener("wheel", schedule, {passive:true});
         if (chart?.timeScale && typeof chart.timeScale().subscribeVisibleTimeRangeChange === "function") {
           chart.timeScale().subscribeVisibleTimeRangeChange(() => {
-            safeRun("badge_relayout_range", () => renderBadges(chart, candleSeries));
+            schedule();
           });
         }
         if (chart && typeof chart.subscribeCrosshairMove === "function") {
           chart.subscribeCrosshairMove(() => {
-            safeRun("badge_relayout_crosshair", () => renderBadges(chart, candleSeries));
+            schedule();
           });
         }
-        window.addEventListener("resize", () => {
-          safeRun("badge_relayout_resize", () => renderBadges(chart, candleSeries));
-        });
+        window.addEventListener("resize", schedule);
       });
     }
 
@@ -460,13 +674,35 @@
         const r = normalizeSignals(signals, bars);
         state.items = r.items;
         state.closeMap = r.closeMap;
+        state.bars = bars;
+        state.byTime.clear();
+        state.labels.clear();
+        state.indexes = [[], []];
+        for (const item of r.items) {
+          if (!state.byTime.has(item.time)) state.byTime.set(item.time, []);
+          state.byTime.get(item.time).push(item);
+        }
+        bars.forEach((bar, i) => {
+          for (const item of state.byTime.get(Number(bar.time)) || []) {
+            state.indexes[Number(item.isBuy)].push(i);
+          }
+        });
+        state.canvas.setAttribute("role", "img");
+        updateZoomLimit(chart);
 
         renderBadges(chart, candleSeries);
         subscribeIfNeeded(chart, candleSeries);
       });
     }
 
-    return { update };
+    function exportMobile(ctx, chart, series) {
+      if (!compact.matches || !state.el) return;
+      renderMobile(chart, series);
+      const ratio = ctx.canvas.width / state.chartEl.clientWidth;
+      ctx.drawImage(state.canvas, 0, 0, chart.timeScale().width() * ratio,
+        (state.chartEl.clientHeight - chart.timeScale().height()) * ratio);
+    }
+    return { update, exportMobile };
   })();
 
   // -----------------------------
@@ -964,6 +1200,7 @@
       ctx.fillStyle = "#080d14";
       ctx.fillRect(0, 0, out.width, out.height);
       ctx.drawImage(chartCanvas, 0, 0);
+      BadgeOverlay.exportMobile(ctx, S.chart, S.candle);
 
       const symbol = String(readSymbolFromUI() || "chart")
         .trim()
