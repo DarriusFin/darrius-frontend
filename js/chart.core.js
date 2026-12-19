@@ -1,11 +1,6 @@
 /* =========================================================================
  * FILE: darrius-frontend/js/chart.core.js
- * DarriusAI - ChartCore (RENDER-ONLY) v2026.02.04 + SAFE NY-TIME DISPLAY PATCH
- *
- * SAFE PATCH PRINCIPLES:
- *  - DO NOT touch backend / subscription / billing / entitlement
- *  - DO NOT touch fetchSnapshot / API params / signal logic / badge logic
- *  - ONLY add front-end display localization for chart time text
+ * Chart rendering only. Keep calculation, data requests and access rules separate.
  *  - Intraday TFs (5m/15m/30m/1h/4h): display in America/New_York
  *  - Higher TFs (1D/1W/1M): display DATE LABEL ONLY, NO timezone shift
  * ========================================================================= */
@@ -40,24 +35,9 @@
     aux: "#f5c542",   // 金黄
   };
 
-  // Badge style (your request)
   const BADGE_STYLE = {
-    buyBg:  "#f5c542", // yellow
-    sellBg: "#ff4757", // red
-    ring:   "#ffffff",
-    buyText: "#000000",
-    sellText: "#ffffff",
-    buyGlow: "rgba(245,197,66,.85)",
-    sellGlow:"rgba(255,71,87,.85)",
-    sizeMain: 30,   // B / S
-    sizeEarly: 26,  // eB / eS
+    buyBg: "#f5c542", sellBg: "#df3048", buyText: "#000", sellText: "#fff",
   };
-
-  // ✅ 位置微调：让它“贴近K线”但不压住
-  const BADGE_OFFSET_ABOVE_MAIN_PX  = 18; // S
-  const BADGE_OFFSET_ABOVE_EARLY_PX = 16; // eS
-  const BADGE_OFFSET_BELOW_MAIN_PX  = 18; // B
-  const BADGE_OFFSET_BELOW_EARLY_PX = 16; // eB
 
   // -----------------------------
   // DOM helpers
@@ -201,16 +181,6 @@
     return "";
   }
 
-  function buildCloseMap(bars) {
-    const m = new Map();
-    (bars || []).forEach(b => {
-      const t = Number(b?.time);
-      const c = Number(b?.close);
-      if (t && Number.isFinite(c)) m.set(t, c);
-    });
-    return m;
-  }
-
   // -----------------------------
   // Signals -> markers (anchor only)
   // -----------------------------
@@ -229,9 +199,9 @@
         time: t,
         position: isBuy ? "belowBar" : "aboveBar",
         shape: "circle",
-        color: compact.matches ? "transparent" : isBuy ? BADGE_STYLE.buyBg : BADGE_STYLE.sellBg,
+        color: "transparent", // Keep chart autoscaling, draw each visible signal just once.
         text: "",
-        size: compact.matches ? 1 : (side === "B" || side === "S") ? 2 : 1,
+        size: 1,
       });
     });
     return out;
@@ -258,20 +228,18 @@
   }
 
   // -----------------------------
-  // Glow Badge Overlay (DOM)
+  // Signal overlay shared by desktop, mobile and PNG exports
   // -----------------------------
   const BadgeOverlay = (() => {
     const state = {
       el: null,
       chartEl: null,
-      items: [],
       canvas: document.createElement("canvas"),
       bars: [],
       byTime: new Map(),
       labels: new Map(),
       indexes: [[], []],
       minSpacing: 0.5,
-      closeMap: null,
       subscribed: false,
     };
 
@@ -294,73 +262,16 @@
       el.style.zIndex = "20";
       chartEl.appendChild(el);
 
-      safeRun("badgeCSS", () => {
-        if (document.getElementById("darriusBadgeCSS")) return;
-        const st = document.createElement("style");
-        st.id = "darriusBadgeCSS";
-        st.textContent = `
-          .darrius-badge{
-            position:absolute;
-            display:flex;
-            align-items:center;
-            justify-content:center;
-            border-radius:999px;
-            font-family: system-ui, -apple-system, Segoe UI, Roboto, Arial, "PingFang SC", "Microsoft YaHei", sans-serif;
-            font-weight: 800;
-            letter-spacing: .2px;
-            transform: translate(-50%, -50%);
-            user-select:none;
-            -webkit-font-smoothing: antialiased;
-            pointer-events:none;
-          }
-          .darrius-badge.buy{
-            background:${BADGE_STYLE.buyBg};
-            color:${BADGE_STYLE.buyText};
-            border:2px solid ${BADGE_STYLE.ring};
-            box-shadow: 0 0 12px ${BADGE_STYLE.buyGlow}, 0 0 22px rgba(245,197,66,.28);
-          }
-          .darrius-badge.sell{
-            background:${BADGE_STYLE.sellBg};
-            color:${BADGE_STYLE.sellText};
-            border:2px solid ${BADGE_STYLE.ring};
-            box-shadow: 0 0 12px ${BADGE_STYLE.sellGlow}, 0 0 22px rgba(255,71,87,.28);
-          }
-          .darrius-badge .t{
-            transform: translateY(-.5px);
-          }
-          .darrius-badge.pulse{
-            animation: darriusBadgePulse 1.25s ease-in-out infinite;
-            will-change: transform, filter, opacity;
-          }
-          .darrius-badge.buy.pulse{
-            box-shadow: 0 0 16px ${BADGE_STYLE.buyGlow}, 0 0 34px rgba(245,197,66,.42), 0 0 52px rgba(245,197,66,.22);
-            filter: drop-shadow(0 0 10px rgba(255,255,255,.35));
-          }
-          .darrius-badge.sell.pulse{
-            box-shadow: 0 0 16px ${BADGE_STYLE.sellGlow}, 0 0 34px rgba(255,71,87,.42), 0 0 52px rgba(255,71,87,.22);
-            filter: drop-shadow(0 0 10px rgba(255,255,255,.35));
-          }
-          @keyframes darriusBadgePulse{
-            0%   { transform: translate(-50%, -50%) scale(1);    opacity: .95; }
-            50%  { transform: translate(-50%, -50%) scale(1.14); opacity: 1; }
-            100% { transform: translate(-50%, -50%) scale(1);    opacity: .95; }
-          }
-        `;
-        document.head.appendChild(st);
-      });
+      state.canvas.setAttribute("role", "img");
+      state.canvas.style.display = "block";
+      el.appendChild(state.canvas);
 
       state.el = el;
       state.chartEl = chartEl;
       return el;
     }
 
-    function clear() {
-      if (!state.el) return;
-      state.el.innerHTML = "";
-    }
-
-    function normalizeSignals(signals, bars) {
-      const closeMap = buildCloseMap(bars);
+    function normalizeSignals(signals) {
       const items = [];
 
       (signals || []).forEach((s) => {
@@ -372,13 +283,9 @@
         const isSell = (side === "S" || side === "eS");
         if (!isBuy && !isSell) return;
 
-        const price = Number(s?.price);
-        const p = Number.isFinite(price) ? price : closeMap.get(time);
-
         items.push({
           side,
           time,
-          price: Number.isFinite(p) ? p : null,
           isBuy,
           isSell,
           isMain: (side === "B" || side === "S"),
@@ -391,16 +298,22 @@
       if (n >= 1) items[n - 1].isLastTwo = true;
       if (n >= 2) items[n - 2].isLastTwo = true;
 
-      return { items, closeMap };
+      return items;
     }
 
     // Pack one side in time order. Pool neighboring labels until their
     // centers are at least one pitch apart, without moving their wick anchors.
-    const diameter = 24, radius = diameter / 2, pitch = diameter + 5;
-    const edge = radius + 2;
+    function badgeMetrics(width) {
+      const desktop = !compact.matches;
+      const radius = desktop ? 14 : 12;
+      const step = desktop ? 34 : width < 285 ? 26 : 29;
+      const edge = radius + 2;
+      const capacity = 1 + Math.floor((width - 2 * edge) / step);
+      return {desktop, radius, step, edge, capacity};
+    }
     const clamp = (v, min, max) => Math.max(min, Math.min(max, v));
 
-    function packRow(row, width, pitch) {
+    function packRow(row, width, pitch, edge) {
       const groups = [];
       for (let i = 0; i < row.length; i++) {
         let start = i, sum = row[i].anchorX - i * pitch;
@@ -419,17 +332,40 @@
       });
     }
 
-    function arrangeMobile(points, candles, width, height, spacing) {
-      const step = width < 285 ? 26 : pitch;
-      const capacity = 1 + Math.floor((width - 2 * edge) / step);
+    // If a desktop cluster would push a label several candles away,
+    // alternate the labels across two rows. The second row's stems pass
+    // through the gaps in the first row instead of crossing its labels.
+    function staggerDesktop(side, width, step, edge, capacity) {
+      if (side.length <= capacity) packRow(side, width, step, edge);
+      for (let first = 0; first < side.length;) {
+        let end = first + 1;
+        while (end < side.length && (side.length > capacity ||
+          side[end].x - side[end - 1].x <= step + 0.5)) end++;
+        const group = side.slice(first, end);
+        if (side.length > capacity || group.some(p => Math.abs(p.x - p.anchorX) > 56)) {
+          packRow(group, width, step / 2, edge);
+          let level = 0;
+          for (let i = 0; i < group.length; i++) {
+            level = i && group[i].x - group[i - 1].x < step - 0.01 ? 1 - level : 0;
+            group[i].level = level;
+          }
+        }
+        first = end;
+      }
+    }
+
+    function arrangeBadges(points, candles, width, height, spacing) {
+      const {desktop, radius, step, edge, capacity} = badgeMetrics(width);
       for (const buy of [false, true]) {
         const side = points.filter(p => p.isBuy === buy);
         if (!side.length) continue;
-        const lanes = Math.ceil(side.length / capacity);
+        const stagger = desktop && height >= 220;
+        if (stagger) staggerDesktop(side, width, step, edge, capacity);
+        const lanes = stagger ? 1 : Math.ceil(side.length / capacity);
         const dir = buy ? 1 : -1;
         for (let level = 0; level < lanes; level++) {
           const row = side.filter((_, i) => i % lanes === level);
-          packRow(row, width, step);
+          if (!stagger) packRow(row, width, step, edge);
           for (const p of row) {
             // Cover the entire route to the candle, including adjacent wicks.
             const pad = radius + spacing / 2 + 1;
@@ -453,15 +389,20 @@
             for (let i = start; i < end; i++) shift = Math.max(shift, Math.abs(row[i].x - row[i].anchorX));
             const gap = Math.min(32, 12 + shift * 0.42);
             let y = clamp(outside + dir * (radius + gap), edge, height - edge);
+            const twoRows = stagger && row.slice(start, end).some(p => p.level);
+            if (twoRows) {
+              y = clamp(y, buy ? edge : edge + step, buy ? height - edge - step : height - edge);
+            }
             if (lanes > 1) {
               // Separate bands even when the entire chart is zoomed out.
-              const inset = edge + (lanes - 1 - level) * pitch;
+              const inset = edge + (lanes - 1 - level) * (desktop ? step : 29);
               y = buy ? height - inset : inset;
             }
             for (let i = start; i < end; i++) {
-              row[i].y = y;
+              row[i].y = y + (row[i].level ? dir * step : 0);
+              if (row[i].level) row[i].via = y - dir * radius;
               row[i].elbow = outside + dir * 5;
-              row[i].radius = step === pitch ? radius : 11;
+              row[i].radius = desktop ? (row[i].isMain ? radius : 12) : (step === 26 ? 11 : radius);
             }
             start = end;
           }
@@ -470,7 +411,7 @@
       return points;
     }
 
-    function paintMobile(ctx, points) {
+    function paintBadges(ctx, points) {
       ctx.save();
       ctx.lineJoin = "round";
       ctx.lineWidth = 1.25;
@@ -481,8 +422,9 @@
         ctx.beginPath();
         ctx.moveTo(p.anchorX, y);
         const target = p.y - dir * (p.radius - 1);
-        const bend = dir * (target - p.elbow) < 5 ? y : p.elbow;
+        const bend = dir * ((p.via ?? target) - p.elbow) < 5 ? y : p.elbow;
         ctx.lineTo(p.anchorX, bend);
+        if (p.via != null) ctx.lineTo(p.x, p.via);
         ctx.lineTo(p.x, target);
         ctx.stroke();
         ctx.beginPath();
@@ -497,21 +439,26 @@
         ctx.lineWidth = 4;
         ctx.strokeStyle = "#0d1521";
         ctx.stroke();
-        ctx.fillStyle = p.isBuy ? BADGE_STYLE.buyBg : "#df3048";
+        ctx.fillStyle = p.isBuy ? BADGE_STYLE.buyBg : BADGE_STYLE.sellBg;
         ctx.fill();
-        ctx.lineWidth = 1;
-        ctx.strokeStyle = p.isBuy ? "#ffe5a2" : "#ffb8bf";
+        const recent = !compact.matches && p.isLastTwo;
+        ctx.lineWidth = recent ? 2 : 1;
+        ctx.strokeStyle = recent ? "#fff" : p.isBuy ? "#ffe5a2" : "#ffb8bf";
         ctx.stroke();
         ctx.fillStyle = p.isBuy ? BADGE_STYLE.buyText : BADGE_STYLE.sellText;
-        ctx.font = p.isMain ? "750 13px system-ui" : "700 12px system-ui";
+        ctx.font = compact.matches
+          ? (p.isMain ? "750 13px system-ui" : "700 12px system-ui")
+          : (p.isMain ? "750 15px system-ui" : "700 13px system-ui");
         ctx.fillText(p.side, p.x, p.y + 0.5);
       }
       ctx.restore();
     }
 
-    function renderMobile(chart, series) {
+    function renderBadges(chart, series) {
+      if (!state.el) return;
       const ts = chart.timeScale();
       const width = ts.width(), height = state.chartEl.clientHeight - ts.height();
+      const {edge} = badgeMetrics(width);
       if (width < 2 * edge || height < 2 * edge) return;
       const range = ts.getVisibleLogicalRange();
       if (!range) return;
@@ -540,7 +487,6 @@
         }
       }
       const canvas = state.canvas, ratio = window.devicePixelRatio || 1;
-      if (canvas.parentNode !== state.el) state.el.replaceChildren(canvas);
       const w = Math.round(width * ratio), h = Math.round(height * ratio);
       if (canvas.width !== w || canvas.height !== h) {
         canvas.width = w;
@@ -551,7 +497,7 @@
       const ctx = canvas.getContext("2d");
       ctx.setTransform(w / width, 0, 0, h / height, 0, 0);
       ctx.clearRect(0, 0, width, height);
-      paintMobile(ctx, arrangeMobile(points, candles, width, height, spacing));
+      paintBadges(ctx, arrangeBadges(points, candles, width, height, spacing));
       const label = points.map(p => {
         if (!state.labels.has(p.time)) state.labels.set(p.time, formatDisplayTimeByTF(p.time));
         return p.side + " " + state.labels.get(p.time);
@@ -565,10 +511,12 @@
       const ts = chart.timeScale(), width = ts.width();
       const height = state.chartEl.clientHeight - ts.height();
       let minBarSpacing = 0.5;
-      if (compact.matches && width >= 2 * edge && height > 0) {
-        const capacity = 1 + Math.floor((width - 2 * edge) / (width < 285 ? 26 : pitch));
+      const {desktop, step, edge, capacity} = badgeMetrics(width);
+      if (width >= 2 * edge && height > 0) {
         const maxRows = height >= 220 ? 2 : 1;
-        const limit = capacity * maxRows;
+        const limit = desktop && maxRows > 1
+          ? 1 + Math.floor((width - 2 * edge) / (step / 2))
+          : capacity * maxRows;
         for (const indexes of state.indexes) {
           for (let i = limit; i < indexes.length; i++) {
             const span = indexes[i] - indexes[i - limit];
@@ -577,52 +525,16 @@
         }
       }
       if (state.minSpacing !== minBarSpacing) {
+        // Release only a density-imposed zoom when the data gets sparser.
+        // Preserve a user's closer zoom and panned history.
+        const range = ts.getVisibleLogicalRange();
+        const refit = desktop && minBarSpacing < state.minSpacing && range &&
+          Math.abs(width / (range.to - range.from + 1) - state.minSpacing) < 0.01 &&
+          Math.abs(ts.scrollPosition()) < 0.1;
         state.minSpacing = minBarSpacing;
         ts.applyOptions({minBarSpacing});
+        if (refit) ts.fitContent();
       }
-    }
-
-    function renderBadges(chart, candleSeries) {
-      if (!state.el) return;
-      if (compact.matches) return renderMobile(chart, candleSeries);
-      clear();
-
-      const timeToX = (t) => safeRun("badge_timeToX", () => chart.timeScale().timeToCoordinate(t));
-      const priceToY = (p) => safeRun("badge_priceToY", () => candleSeries.priceToCoordinate(p));
-
-
-      state.items.forEach((it) => {
-        const x = timeToX(it.time);
-        if (x == null) return;
-        if (it.price == null) return;
-
-        const y0 = priceToY(it.price);
-        if (y0 == null) return;
-
-        const size = it.isMain ? BADGE_STYLE.sizeMain : BADGE_STYLE.sizeEarly;
-        const half = size * 0.5;
-        const offAbove = it.isMain ? BADGE_OFFSET_ABOVE_MAIN_PX : BADGE_OFFSET_ABOVE_EARLY_PX;
-        const offBelow = it.isMain ? BADGE_OFFSET_BELOW_MAIN_PX : BADGE_OFFSET_BELOW_EARLY_PX;
-
-        const y = it.isSell
-          ? (y0 - half - offAbove)
-          : (y0 + half + offBelow);
-
-        const d = document.createElement("div");
-        d.className = "darrius-badge " + (it.isBuy ? "buy" : "sell") + (it.isLastTwo ? " pulse" : "");
-        d.style.width = size + "px";
-        d.style.height = size + "px";
-        d.style.left = x + "px";
-        d.style.top = y + "px";
-        d.style.fontSize = it.isMain ? "16px" : "14px";
-
-        const t = document.createElement("div");
-        t.className = "t";
-        t.textContent = it.side;
-        d.appendChild(t);
-
-        state.el.appendChild(d);
-      });
     }
 
     function subscribeIfNeeded(chart, candleSeries) {
@@ -644,24 +556,17 @@
           schedule();
         };
         chart.timeScale().subscribeSizeChange(resize);
-        chart.timeScale().subscribeVisibleLogicalRangeChange(() => {
-          if (compact.matches) schedule();
-        });
+        chart.timeScale().subscribeVisibleLogicalRangeChange(schedule);
         state.observer = new ResizeObserver(resize);
         state.observer.observe(state.chartEl);
         compact.addEventListener("change", resize);
         state.chartEl.addEventListener("pointerup", schedule);
         state.chartEl.addEventListener("wheel", schedule, {passive:true});
-        if (chart?.timeScale && typeof chart.timeScale().subscribeVisibleTimeRangeChange === "function") {
-          chart.timeScale().subscribeVisibleTimeRangeChange(() => {
-            schedule();
-          });
-        }
-        if (chart && typeof chart.subscribeCrosshairMove === "function") {
-          chart.subscribeCrosshairMove(() => {
-            schedule();
-          });
-        }
+        // The price axis can be dragged independently of the time range.
+        state.chartEl.addEventListener("pointermove", e => {
+          if (e.buttons) schedule();
+        });
+        state.chartEl.addEventListener("dblclick", schedule);
         window.addEventListener("resize", schedule);
       });
     }
@@ -671,14 +576,11 @@
         const el = ensureOverlay(chartEl);
         if (!el) return;
 
-        const r = normalizeSignals(signals, bars);
-        state.items = r.items;
-        state.closeMap = r.closeMap;
         state.bars = bars;
         state.byTime.clear();
         state.labels.clear();
         state.indexes = [[], []];
-        for (const item of r.items) {
+        for (const item of normalizeSignals(signals)) {
           if (!state.byTime.has(item.time)) state.byTime.set(item.time, []);
           state.byTime.get(item.time).push(item);
         }
@@ -687,7 +589,6 @@
             state.indexes[Number(item.isBuy)].push(i);
           }
         });
-        state.canvas.setAttribute("role", "img");
         updateZoomLimit(chart);
 
         renderBadges(chart, candleSeries);
@@ -695,14 +596,14 @@
       });
     }
 
-    function exportMobile(ctx, chart, series) {
-      if (!compact.matches || !state.el) return;
-      renderMobile(chart, series);
+    function exportBadges(ctx, chart, series) {
+      if (!state.el) return;
+      renderBadges(chart, series);
       const ratio = ctx.canvas.width / state.chartEl.clientWidth;
       ctx.drawImage(state.canvas, 0, 0, chart.timeScale().width() * ratio,
         (state.chartEl.clientHeight - chart.timeScale().height()) * ratio);
     }
-    return { update, exportMobile };
+    return { update, exportBadges };
   })();
 
   // -----------------------------
@@ -966,12 +867,10 @@
         width: Math.max(1, Math.floor(r.width)),
         height: Math.max(1, Math.floor(r.height)),
       });
-      if (compact.matches !== wasCompact && (compact.matches || wasCompact === true)) {
-        if (S.lastSnapshot) setSeriesMarkersCompat(candle, mapSignalsToMarkers(S.lastSnapshot.signals));
+      if (compact.matches !== wasCompact) {
         chart.applyOptions({
           handleScroll: { vertTouchDrag: !compact.matches },
-          rightPriceScale: { scaleMargins: compact.matches
-            ? { top: 0.16, bottom: 0.16 } : { top: 0.2, bottom: 0.1 } },
+          rightPriceScale: { scaleMargins: { top: 0.16, bottom: 0.16 } },
         });
         if (compact.matches) {
           chart.timeScale().applyOptions({ barSpacing: 7, rightOffset: 2 });
@@ -1200,7 +1099,7 @@
       ctx.fillStyle = "#080d14";
       ctx.fillRect(0, 0, out.width, out.height);
       ctx.drawImage(chartCanvas, 0, 0);
-      BadgeOverlay.exportMobile(ctx, S.chart, S.candle);
+      BadgeOverlay.exportBadges(ctx, S.chart, S.candle);
 
       const symbol = String(readSymbolFromUI() || "chart")
         .trim()
