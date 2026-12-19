@@ -1,0 +1,25 @@
+/* Account, referral and payout pages: long identifiers must fit inside cards. */
+main, #wrap, footer, header { overflow-wrap:anywhere; }
+header, header > div, .panelHeader, .cardTitle, footer, .agreement-heading { flex-wrap:wrap; }
+header > div, .grid > *, .identityGrid > *, .kv > *, .cardTitle > *, .planTop > * { min-width:0; }
+input, textarea, select, fieldset, button, .button, .agreement-version { max-width:100%; }
+input, textarea, select, fieldset { min-width:0; }
+button, .button { overflow-wrap:anywhere; }
+.kv { grid-template-columns:minmax(0, 2fr) minmax(0, 3fr); }
+.kv .kvVal { white-space:normal; overflow:visible; max-width:100%; }
+.planActions .btn, .btnRow > button { min-width:min(170px, 100%); }
+#intakeForm button, #preparedSignForm button { margin-inline-end:0; }
+@media (max-width:620px) {
+  header { gap:12px; }
+  header > .actions { width:100%; gap:8px; justify-content:flex-start; }
+  header > .actions button, header > .actions .button { padding:9px 11px; }
+  #languages { left:0; right:auto; }
+  .agreement-version { flex-shrink:1; }
+  .grid, .row2, .identityGrid, .plansGrid { grid-template-columns:minmax(0, 1fr); }
+  .chip, .topRight .btnTop { white-space:normal; }
+  .btnRow, .planTop { flex-wrap:wrap; }
+  .btnRow > button { flex:1 1 100%; }
+  .planPrice { font-variant-numeric:tabular-nums; }
+  input:not([type=checkbox]), select, textarea, #checkoutIdentity input,
+  #checkoutReferral, #checkoutRecovery input { font-size:16px; }
+}

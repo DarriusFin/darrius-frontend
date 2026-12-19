@@ -38,7 +38,7 @@
     }
 
     #topbar{
-      height:78px;
+      min-height:78px;
       padding:0 20px;
       display:flex;
       align-items:center;
@@ -128,15 +128,11 @@
 
     .rankingRow{
       display:grid;
-      grid-template-columns:
-          60px
-          240px
-          160px
-          120px
-          140px
-          minmax(160px, 1fr);
-
-      column-gap:24px;
+      grid-template-columns: clamp(40px, 5vw, 60px) minmax(0, 1.5fr)
+        minmax(0, 1fr) minmax(0, 1.25fr) minmax(0, 1fr) minmax(0, 1.15fr);
+      column-gap:clamp(8px, 1.5vw, 24px);
+      font-variant-numeric:tabular-nums;
+      overflow-wrap:anywhere;
       align-items:center;
       min-height:56px;
       padding:0 16px;
@@ -328,6 +324,56 @@
       font-weight: 700;
       color: #dce6f2;
     }
+    .rankingRow > *, .topRight, .brand { min-width:0; }
+    .stateBadge { min-width:min(54px, 100%); max-width:100%; height:auto; min-height:24px; padding-block:4px; }
+    #topbar { gap:12px; flex-wrap:wrap; padding-block:12px; overflow-wrap:anywhere; }
+    .topRight { flex-wrap:wrap; }
+    .btnTop { min-height:44px; }
+    .panelHeader, .panelBody { overflow-wrap:anywhere; }
+
+    @media (max-width:900px) {
+      #main { padding:10px; }
+      .panelBody { padding:0; }
+      .rankingRow { padding:10px 12px; }
+      #topbar { padding:10px 14px; }
+      .topRight { gap:6px; }
+      .btnTop { padding-inline:10px; }
+    }
+
+    @media (max-width:760px) {
+      #topbar { display:grid; grid-template-columns:minmax(0, 1fr) repeat(3, minmax(44px, 14%)); gap:8px 6px; }
+      .brand { grid-column:1 / 3; }
+      .brandLine1 { font-size:clamp(14px, 4vw, 18px); }
+      .brandLine2 { display:none; } /* Repeated in the panel heading. */
+      .topRight { display:contents; }
+      #backBtn { grid-area:1 / 3 / 2 / -1; padding-inline:4px; }
+      #backBtn span { display:none; }
+      #timeframePill { justify-self:start; padding:8px 9px; font-size:11px; }
+      .btnTop { padding-inline:4px; }
+      .panelHeader { flex-direction:column; align-items:flex-start; gap:6px; padding:13px 12px; }
+      .snapshotTime { line-height:1.4; }
+    }
+
+    @media (max-width:680px) {
+      .rankingRow {
+        grid-template-columns:repeat(12, minmax(0, 1fr));
+        grid-template-areas:
+          "rank rank stock stock stock stock stock score score score score score"
+          "price price price price price trend trend trend pulse pulse pulse pulse";
+        gap:10px 0;
+        padding:12px;
+      }
+      .rankNumber { grid-area:rank; }
+      .rankSymbol { grid-area:stock; }
+      .rankMetric:nth-child(3) { grid-area:score; text-align:right; }
+      .rankMetric:nth-child(4) { grid-area:price; }
+      .rankMetric:nth-child(5) { grid-area:trend; text-align:center; }
+      .rankMetric:nth-child(6) { grid-area:pulse; text-align:right; }
+      .metricValue { font-size:17px; }
+      .rankMetric { gap:4px; }
+      .rankMetric:nth-child(n+4) { align-self:end; }
+      .stateBadge { padding-inline:6px; }
+    }
   </style>
 </head>
 
@@ -381,8 +427,9 @@
       <button
         class="btnTop"
         id="backBtn"
+        aria-label="Back to Dashboard"
       >
-        ← Back to Dashboard
+        ← <span>Back to </span>Dashboard
       </button>
 
     </div>
