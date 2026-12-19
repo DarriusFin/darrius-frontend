@@ -305,6 +305,30 @@
           column;
       }
     }
+    .page { overflow-wrap:anywhere; }
+    .topbar { flex-wrap:wrap; }
+    .topbar > div, .scoreCard, .component { min-width:0; }
+    .bigValue { font-variant-numeric:tabular-nums; }
+    .stateBadge { max-width:100%; height:auto; min-height:24px; padding-block:4px; }
+
+    @media (max-width:800px) {
+      .page { width:calc(100% - 24px); padding-top:16px; }
+      .topbar { gap:14px; margin-bottom:14px; }
+      .topbar > div:last-child { width:100%; flex-wrap:wrap; }
+      .backButton { flex:1 0 44px; min-height:44px; padding-inline:4px; }
+      #backToRankingBtn { flex-basis:116px; }
+      .headerCard, .section, .scoreCard { padding:14px; }
+      .headerCard, .section, .scoreGrid { margin-bottom:12px; }
+      .symbolRow { gap:8px; }
+      .symbol { font-size:28px; }
+      .updated { line-height:1.5; }
+      .scoreGrid { grid-template-columns:repeat(auto-fit, minmax(min(138px, 100%), 1fr)); gap:10px; }
+      .scoreCard { display:flex; flex-direction:column; gap:8px; }
+      .label { font-size:11px; letter-spacing:.04em; line-height:1.4; }
+      .bigValue { margin-top:auto; font-size:26px; }
+      .component { display:flex; align-items:center; justify-content:space-between; gap:8px; }
+      .componentState { margin-top:0; }
+    }
   </style>
 </head>
 
