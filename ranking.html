@@ -499,6 +499,7 @@
       </div>
     </div>
 
+  <script src="js/ranking-access.js?v=20261220_access1"></script>
   <script>
 
     document
@@ -597,23 +598,11 @@ setTimeframe(["1h", "1d", "1w"].includes(initialTimeframe) ? initialTimeframe : 
         );
 
       try {
-        const isLocal =
-          window.location.hostname === "127.0.0.1" ||
-          window.location.hostname === "localhost";
-
-        const apiBase = isLocal
-          ? "http://127.0.0.1:5000"
-          : "https://api.darrius.ai";
-
-        const response = await fetch(
-          `${apiBase}/api/ranking/top?limit=30&timeframe=${encodeURIComponent(requestedTimeframe)}`,
-          {
-            credentials: "include",
-          }
+        const result = await window.fetchRanking(
+          `/api/ranking/top?limit=30&timeframe=${encodeURIComponent(requestedTimeframe)}`
         );
-
-        const data =
-          await response.json();
+        if (!result) return;
+        const {response, data} = result;
 
         if (requestedTimeframe !== currentTimeframe) return;
 

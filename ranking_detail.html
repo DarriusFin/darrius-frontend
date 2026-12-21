@@ -390,6 +390,7 @@
 
   </main>
 
+  <script src="js/ranking-access.js?v=20261220_access1"></script>
   <script>
     const params =
       new URLSearchParams(
@@ -491,20 +492,17 @@
     }
 
 
-    const isLocal = ["localhost", "127.0.0.1"].includes(window.location.hostname);
-    const apiBase = isLocal ? "http://127.0.0.1:5000" : "https://api.darrius.ai";
-
     async function loadDetail() {
       try {
-        const response =
-          await fetch(
-            `${apiBase}/api/ranking/detail`
+        const result =
+          await window.fetchRanking(
+            `/api/ranking/detail`
             + `?symbol=${encodeURIComponent(symbol)}`
             + `&timeframe=${encodeURIComponent(timeframe)}`
           );
 
-        const data =
-          await response.json();
+        if (!result) return;
+        const {response, data} = result;
 
         if (
           !response.ok
