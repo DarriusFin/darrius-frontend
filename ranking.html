@@ -162,13 +162,31 @@
       font-size:14px;
       font-weight:700;
       color:var(--muted);
+      text-decoration:none;
     }
 
     .rankSymbol{
+      display:inline-flex;
+      align-items:center;
+      justify-self:start;
+      max-width:100%;
+      min-width:min(44px,100%);
+      min-height:44px;
+      margin-block:-5px;
+      gap:6px;
       font-size:16px;
       font-weight:700;
       color:var(--text);
+      text-decoration:none;
     }
+
+    .rankSymbol svg { flex:none; color:var(--muted); }
+    .rankSymbol:is(:hover,:focus-visible) svg { color:var(--brand); }
+    .rankSymbol:hover span, .rankSymbol:focus-visible span {
+      text-decoration:underline;
+      text-underline-offset:3px;
+    }
+    .rankingRow a:focus-visible { outline:2px solid var(--brand); outline-offset:2px; border-radius:4px; }
 
     .rankMetric{
       display:flex;
@@ -513,6 +531,11 @@ const tf1wBtn = document.getElementById("tf1wBtn");
 
 function setTimeframe(timeframe) {
   currentTimeframe = timeframe;
+  const url = new URL(window.location.href);
+  if (url.searchParams.get("timeframe") !== timeframe) {
+    url.searchParams.set("timeframe", timeframe);
+    history.replaceState(history.state, "", url);
+  }
 
   tf1hBtn.classList.toggle(
     "activeTimeframe",
@@ -540,15 +563,11 @@ function setTimeframe(timeframe) {
   loadRanking();
 }
 
-function openRankingDetail(symbol, timeframe) {
-  const params = new URLSearchParams({
-    symbol: symbol,
-    timeframe: timeframe
-  });
-
-  window.location.href =
-    `ranking_detail.html?${params.toString()}`;
-}
+// Native links handle keyboard navigation, long presses and new tabs.
+document.getElementById("rankingList").addEventListener("click", event => {
+  if (event.target.closest("a")) return;
+  event.target.closest(".rankingRow")?.querySelector(".rankNumber")?.click();
+});
 
 tf1hBtn.addEventListener(
   "click",
@@ -675,16 +694,19 @@ setTimeframe(["1h", "1d", "1w"].includes(initialTimeframe) ? initialTimeframe : 
                           ? "top3"
                           : ""
                   }"
-                  onclick="openRankingDetail('${item.symbol}', '${data.timeframe || requestedTimeframe}')"
                 >
 
-                  <div class="rankNumber">
+                  <a class="rankNumber">
                     #${item.rank}
-                  </div>
+                  </a>
 
-                  <div class="rankSymbol">
-                    ${item.symbol}
-                  </div>
+                  <a class="rankSymbol">
+                    <span></span>
+                    <svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor"
+                         stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                      <path d="M1.5 2v12H15M4 10l3-4 3 2 4-5"/>
+                    </svg>
+                  </a>
 
                   <div class="rankMetric">
                     <div class="metricLabel">
@@ -757,6 +779,19 @@ setTimeframe(["1h", "1d", "1w"].includes(initialTimeframe) ? initialTimeframe : 
               `
             )
             .join("");
+
+        data.items.forEach((item, index) => {
+          const row = rankingList.children[index];
+          const symbol = String(item.symbol).trim().toUpperCase();
+          const detail = row.querySelector(".rankNumber");
+          detail.href = "ranking_detail.html?" + new URLSearchParams({symbol, timeframe: requestedTimeframe});
+          detail.setAttribute("aria-label", `Rank ${item.rank} · ${symbol} ranking details`);
+          const chart = row.querySelector(".rankSymbol");
+          chart.href = "./?" + new URLSearchParams({symbol, tf: requestedTimeframe});
+          chart.querySelector("span").textContent = symbol;
+          chart.title = `View ${symbol} ${requestedTimeframe.toUpperCase()} chart`;
+          chart.setAttribute("aria-label", chart.title);
+        });
 
       } catch (error) {
         if (requestedTimeframe !== currentTimeframe) return;
