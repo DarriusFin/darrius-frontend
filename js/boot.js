@@ -71,7 +71,7 @@
 
       const symEl = getSymbolEl();
       if (qsSym && symEl) symEl.value = qsSym.toUpperCase();
-      if (qsTf && $("tf")) $("tf").value = qsTf;
+      if (qsTf && Array.from($("tf").options).some(o => o.value === qsTf)) $("tf").value = qsTf;
     } catch (_) {}
   }
 
@@ -139,13 +139,45 @@
     if (!window.API_BASE) window.API_BASE = "https://api.darrius.ai";
 
     enableAdminBlocksIfNeeded();
-    applyQueryParamsToUI();
-
-    // ✅ 若 symbol/symbo1 为空，兜底 TSLA（不改 UI，只填默认值）
+    // Deep links must wait for the current session's subscription response.
     const symEl = getSymbolEl();
-    if (symEl && !String(symEl.value || "").trim()) symEl.value = "TSLA";
-
-    syncTfQuick($("tf")?.value || "1d");
+    if (symEl) symEl.value = "TSLA";
+    if ($("tf")) $("tf").value = "1d";
+    syncTfQuick("1d");
+    const params = new URLSearchParams(location.search);
+    let pendingLink = params.has("symbol") || params.has("tf");
+    let waiting = pendingLink;
+    let owner = null;
+    function reconcileChart() {
+      const allowed = window.hasMarketAccess?.() === true;
+      if (owner && (!allowed || owner !== window.__AUTH_USER_ID__)) {
+        // Drop the old chart, overlays, and export state on sign-out or account change.
+        document.documentElement.style.visibility = "hidden";
+        location.reload();
+        return;
+      }
+      if (allowed) owner = window.__AUTH_USER_ID__;
+      if (allowed && pendingLink) {
+        pendingLink = false;
+        applyQueryParamsToUI();
+        syncTfQuick($("tf").value);
+      } else if (!waiting) return;
+      waiting = false;
+      window.ChartCore?.load();
+    }
+    window.addEventListener("darrius:subscription-status", reconcileChart);
+    window.addEventListener("darrius:auth-changed", event => {
+      if (!event.detail?.authenticated || (owner && owner !== event.detail.user_id)) reconcileChart();
+    });
+    window.addEventListener("pageshow", event => {
+      if (event.persisted) location.reload();
+    });
+    window.addEventListener("pagehide", event => {
+      if (owner && event.persisted) document.documentElement.style.visibility = "hidden";
+    });
+    document.addEventListener("visibilitychange", () => {
+      if (owner && !document.hidden) window.Subscription?.refreshSubscriptionStatus();
+    });
 
     // ---- ChartCore wiring ----
     if (!window.ChartCore) {
@@ -172,14 +204,11 @@
       });
 
       $("rankEngineBtn")?.addEventListener("click", () => {
-        const userId = $("userId")?.value?.trim() || "";
-
-        if (!userId) {
+        if (!window.__AUTH_USER_ID__) {
           alert(
-            window.DARRIUS_T?.("enterUserIdBeforeRank") ||
-            "Enter your User ID before opening Rank Engine."
+            window.DARRIUS_T?.("signInToCheckSubscription") ||
+            "Sign in to view rankings."
           );
-          $("userId")?.focus?.();
           return;
         }
 
@@ -193,7 +222,7 @@
           return;
         }
 
-        if (!policy.has_access) {
+        if (!window.hasMarketAccess?.()) {
           alert(
             window.DARRIUS_T?.("rankEngineLocked") ||
             "Rank Engine is not unlocked for this account. Please activate a subscription or trial first."
@@ -233,7 +262,9 @@
             symbolElIdFallback: "symbo1",
             tfElId: "tf",
             defaultSymbol: "TSLA",
+            deferLoad: waiting,
           });
+          if (waiting) window.setTimeout(() => { if (waiting) reconcileChart(); }, 5000);
           log("✅ ChartCore.init()");
         } else {
           log("⚠️ ChartCore.init missing; please ensure chart.core.js exposes init()");

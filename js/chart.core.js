@@ -630,7 +630,7 @@
     },
 
     lastSnapshot: null,
-    pollInFlight: false,
+    loadVersion: 0,
   };
 
   document.addEventListener(
@@ -925,7 +925,11 @@
 
     let resp, text;
     try {
-      resp = await fetch(url, { method: "GET", mode: "cors", cache: "no-store" });
+      resp = await fetch(url, { method: "GET", mode: "cors", cache: "no-store", credentials: "include" });
+      if ((resp.status === 401 || resp.status === 403) && window.hasMarketAccess?.()) {
+        window.__ENTITLEMENT__ = null;
+        window.dispatchEvent(new CustomEvent("darrius:subscription-status", {detail:null}));
+      }
       const ct = (resp.headers.get("content-type") || "").toLowerCase();
       text = await resp.text();
 
@@ -1022,13 +1026,12 @@
   }
 
   async function load() {
-    if (S.pollInFlight) return;
     if (!ensureChart()) return;
-
-    S.pollInFlight = true;
+    const version = ++S.loadVersion;
     try {
-      const symbol = readSymbolFromUI();
-      const tf = getTF(S.opts.tfElId);
+      const owner = window.hasMarketAccess?.() ? window.__AUTH_USER_ID__ : null;
+      const symbol = owner ? readSymbolFromUI() : DEFAULTS.symbol;
+      const tf = owner ? getTF(S.opts.tfElId) : DEFAULTS.tf;
       const limit = DEFAULTS.limit;
 
       const ds = readSourceFromUI();
@@ -1038,10 +1041,12 @@
       );
 
       const raw = await fetchSnapshot(symbol, tf, limit);
+      if (version !== S.loadVersion || (owner && (!window.hasMarketAccess?.() || owner !== window.__AUTH_USER_ID__))) return false;
       renderSnapshot(symbol, tf, raw);
 
       return true;
     } catch (e) {
+      if (version !== S.loadVersion) return false;
       const msg = (e && e.message) ? e.message : String(e);
       console.error("[ChartCore] LOAD_FAIL", msg, e);
       const snapshotFailedTemplate =
@@ -1055,8 +1060,6 @@
         )
       );
       return false;
-    } finally {
-      S.pollInFlight = false;
     }
   }
 
@@ -1144,7 +1147,7 @@
       }
     });
 
-    load();
+    if (!S.opts.deferLoad) load();
   }
 
   window.ChartCore = { init, load, applyToggles, exportPNG };

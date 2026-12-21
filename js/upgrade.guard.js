@@ -1,12 +1,4 @@
-/* upgrade.guard.js (UNLOCK FIX) v2026.02.05
- * Purpose:
- *  - Gate symbol/timeframe/load for non-entitled users
- *  - MUST unlock for ACTIVE / TRIAL users (based on DOM status)
- *
- * Safety:
- *  - Never throws
- *  - UI-only; does not touch billing/subscription logic
- */
+/* UI only. Market APIs independently authorize every request. */
 (() => {
   'use strict';
 
@@ -14,44 +6,12 @@
 
   function $(id){ return document.getElementById(id); }
 
-  function txt(id){
-    const el = $(id);
-    return (el && el.textContent) ? String(el.textContent).toLowerCase() : '';
-  }
-
-  function domSaysEntitled(){
+  function hasMarketAccess(){
     const policy = window.__ENTITLEMENT__;
-
-    // Primary source: actual entitlement state
-    if (
-      policy &&
-      typeof policy.has_access === 'boolean'
-    ) {
-      return policy.has_access;
-    }
-
-    // Backward-compatible fallback
-    const bucket = String(
-      policy?.bucket || ''
-    ).toUpperCase();
-
-    if (
-      ['ACTIVE', 'TRIAL', 'GRACE'].includes(bucket)
-    ) {
-      return true;
-    }
-
-    // Legacy DOM fallback only
-    const t =
-      txt('subStatusText') +
-      ' ' +
-      txt('planStatus');
-
-    return (
-      t.includes('active') ||
-      t.includes('trial')
-    );
+    return !!window.__AUTH_USER_ID__ && policy?.authenticated === true &&
+      policy.user_id === window.__AUTH_USER_ID__ && policy.has_access === true;
   }
+  window.hasMarketAccess = hasMarketAccess;
 
   function setDisabled(id, disabled){
     const el = $(id);
@@ -93,7 +53,7 @@
     // 给用户提示（如果页面有提示区，最好；没有也不报错）
     safe(() => {
       const hint = $('hintText');
-      if (hint && !domSaysEntitled()){
+      if (hint && !hasMarketAccess()){
         hint.textContent =
           window.DARRIUS_T?.("lockedSubscribeToUnlock") ||
           "Locked: subscribe to unlock Symbol/Timeframe.";
@@ -129,7 +89,7 @@
   }
 
   function evaluate(){
-    const ok = domSaysEntitled();
+    const ok = hasMarketAccess();
     if (ok) unlockUI();
     else lockUI();
     return ok;
@@ -142,12 +102,8 @@
     }
   );
 
-  document.addEventListener(
-    "darrius:subscription-status",
-    () => {
-      evaluate();
-    }
-  );
+  window.addEventListener("darrius:subscription-status", evaluate);
+  window.addEventListener("darrius:auth-changed", evaluate);
 
   // 立即执行一次（页面加载时先锁/先解锁）
   safe(evaluate);

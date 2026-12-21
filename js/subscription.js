@@ -662,7 +662,10 @@
     setAccessBadgeTextFromPolicy(policy);
   }
 
+  let policyVersion = 0;
   async function refreshSubscriptionStatus() {
+    const version = ++policyVersion;
+    const sessionUser = window.__AUTH_USER_ID__;
     const user_id =
       (($(IDS.userId) && $(IDS.userId).value) || "").trim();
 
@@ -682,6 +685,10 @@
         );
 
         policy = await apiGet("/api/subscription/me");
+        if (version !== policyVersion || sessionUser !== window.__AUTH_USER_ID__) return;
+        if (policy?.authenticated !== true || policy.user_id !== sessionUser) {
+          throw new Error("subscription_session_changed");
+        }
       } else {
         // No authenticated session: never resolve access from form fields.
         window.__ENTITLEMENT__ = null;
@@ -733,7 +740,9 @@
         );
       }
     } catch (e) {
+      if (version !== policyVersion || sessionUser !== window.__AUTH_USER_ID__) return;
       window.__ENTITLEMENT__ = null;
+      window.dispatchEvent(new CustomEvent("darrius:subscription-status", {detail:null}));
 
       setSubStatusText(
         window.DARRIUS_T?.("unableLoadSubscriptionStatus") ||
