@@ -1,0 +1,61 @@
+/* The header and interpretation stay fixed. Only history scrolls. */
+#signalStrip:not([hidden]) {display:flex;align-items:center;justify-content:space-between;gap:6px;flex:none;min-height:33px;background:#101b29;border-bottom:1px solid #243348;color:#b5cada;padding:0 13px;font:12px/1.35 system-ui,sans-serif;font-variant-numeric:tabular-nums}
+#signalToggle {background:none;color:#72e3cf;border:0;padding:5px 1px;min-height:32px;white-space:nowrap;font:600 12px system-ui,sans-serif;cursor:pointer}
+#signalToggle:hover {text-decoration:underline}
+@media (min-width:1181px){
+  #main {min-height:590px;flex-basis:590px}
+  #toolDock {grid-template-columns:minmax(0,1fr) var(--tool-rail-width)}
+}
+#toolPanel:has(#signalView.is-active) {overflow:hidden;display:flex;flex-direction:column}
+#toolPanel:has(#signalView.is-active) > :is(#leftPanel,#rightPanel) {display:none}
+#signalView.is-active {display:grid;grid-template-rows:auto minmax(0,1fr);height:100%;min-height:0;flex:1;gap:10px;padding:10px;box-sizing:border-box;font:13px/1.45 system-ui,sans-serif;font-variant-numeric:tabular-nums;color:#edf3f9}
+#signalSummary,#signalHistory {min-width:0;border:1px solid #293748;background:#101a28;border-radius:10px}
+#signalSummary {min-height:270px}
+#signalHistory {display:flex;flex-direction:column;min-height:0;overflow:hidden}
+#signalView .sgBar,#signalView .sgHead {display:flex;align-items:center;gap:7px;justify-content:space-between}
+#signalView .sgBar {padding:0 12px;min-height:42px;flex:none;border-bottom:1px solid #273446}
+#signalView .sgBar strong {font-size:13px;font-weight:650}
+#signalView .sgHelp {color:#91d9da;font:12px system-ui,sans-serif;margin-right:auto;min-height:34px;padding:0 6px}
+#signalView .sgHelp:hover {text-decoration:underline}
+.sgGuide {color:#e7f1fc;background:#101b29;border:1px solid #34485b;border-radius:14px;width:min(460px,92vw);max-height:85dvh;overflow:auto;padding:22px;font:14px/1.55 system-ui,sans-serif}
+.sgGuide::backdrop {background:#030912aa}
+.sgGuide h2 {font-size:18px;margin:0 0 16px}
+.sgGuide p {margin:4px 0 16px;color:#b6c9dc}
+.sgGuide button {width:100%;cursor:pointer;color:#051512;background:#76e3ce;padding:10px;border:none;border-radius:8px;font-weight:650}
+#signalView .sgDim,#signalView time {font-size:12px;color:#a9bdd1;white-space:normal}
+#signalView .sgContent {padding:12px;overflow-wrap:anywhere}
+#signalView .sgHead {justify-content:flex-start;font-size:15px}
+#signalView .sgBadge {display:inline-grid;place-items:center;flex:none;width:23px;height:23px;box-sizing:border-box;border-radius:50%;font-size:12px;font-weight:700;background:var(--mark);color:#111720;border:1px solid var(--mark)}
+#signalView .sgBuy {--mark:#ffcf6d}
+#signalView .sgSell {--mark:#ff7780}
+#signalView .sgEarly {color:var(--mark);background:transparent}
+#signalView .sgState {color:#a9ccdb;font-size:12px;margin-left:auto}
+#signalView button {border:0;background:none;cursor:pointer;font-family:inherit;font-variant-numeric:inherit;box-shadow:none;min-width:0;min-height:0;border-radius:0;white-space:normal;margin:0}
+#signalView button:focus-visible,#signalRows:focus-visible {outline:2px solid #62d6c0;outline-offset:-2px}
+#signalView .sgLocate,#signalView .sgGroup {color:#8ddce1;font-size:12px;padding:6px 0;text-align:left;line-height:1.45}
+#signalView .sgLocate:hover,#signalView .sgGroup:hover {text-decoration:underline}
+#signalView .sgFact {margin:2px 0 6px}
+#signalView .sgNums {color:#dbe7f1;margin-bottom:3px}
+#signalView .sgWhy {border-top:1px solid #293846;padding-top:7px;margin:8px 0 3px;color:#c2d2e0;font-size:12px}
+#signalView #signalFilter {background:#162536;color:#cfe6f2;min-width:0;max-width:58%;font:12px system-ui,sans-serif;height:32px;width:auto;border:1px solid #304459;border-radius:6px;padding:0 4px}
+#signalRows {flex:1;overflow:auto;overscroll-behavior-y:contain;min-height:0;scrollbar-gutter:stable;scrollbar-width:thin;scrollbar-color:#728aa1 #182536}
+#signalRows::-webkit-scrollbar {width:7px}
+#signalRows::-webkit-scrollbar-thumb {border-radius:6px;background:#728aa1}
+#signalView .sgEntry {width:100%;display:grid;grid-template-columns:minmax(40px,1fr) 23px minmax(60px,1.34fr) auto;align-items:center;gap:7px;padding:8px 10px;min-height:44px;color:#dce6f2;font-size:12px;text-align:left;border-left:2px solid transparent;overflow-wrap:anywhere}
+#signalView .sgEntry b {font-size:13px;font-weight:600}
+#signalView .sgEntry:hover {background:#1a293a}
+#signalView .sgEntry[aria-current=true] {border-color:#5cd5bd;background:#183435;color:#fff}
+#signalView .sgGroup {display:block;width:100%;padding:6px 12px;background:#142232}
+#signalView .sgChild {background:#0d1521}
+@media (max-width:760px),(max-width:960px) and (pointer:coarse){
+  #signalStrip:not([hidden]) {padding:0 10px;font-size:11.5px}
+  #signalToggle {min-height:36px}
+  .chartFocus #signalStrip:not([hidden]) {display:none}
+  #toolRail {grid-template-columns:repeat(5,minmax(0,1fr))}
+  #toolRail .toolRailBtn {font-size:clamp(10px,3vw,12px);white-space:nowrap}
+  #signalView.is-active {grid-template-rows:auto 316px;height:auto;padding:10px 9px}
+  #signalView .sgEntry {min-height:48px}
+  #signalView .sgGroup,#signalView .sgLocate {min-height:36px}
+  #signalView #signalFilter {height:36px}
+  #signalView .sgBar {min-height:46px}
+}
