@@ -22,6 +22,12 @@
     eB:['看多预警 eB','Bullish eB'], eS:['看空预警 eS','Bearish eS']
   };
   let mode='all', current=null, selected=null, historyOpen=false;
+  let binding=null, expiryTimer=null;
+  const rail=document.querySelector('[data-tool="signals"]');
+  const toggle=$('signalToggle');
+  const icon=toggle.querySelector('path');
+  const funnel=icon?.getAttribute('d');
+  const lock='M3 7h10v7H3z M5 7V5a3 3 0 0 1 6 0v2 M8 10v1';
   const expanded=new Set();
   const isOpen=e=>['live','reset','watch','pending'].includes(e.state);
   const number=n=>Number.isFinite(n)?n.toFixed(Math.abs(n)<1?4:2):'—';
@@ -135,7 +141,68 @@
   const guide=node('dialog','sgGuide');
   guide.setAttribute('aria-labelledby','sgGuideTitle');
   document.body.append(guide);
+  function expiresAt(){
+    const value=window.__ENTITLEMENT__?.current_period_end;
+    if(value==null)return Infinity;
+    // The subscription API also returns UTC timestamps without a zone.
+    return Date.parse(/(?:Z|[+-]\d\d:\d\d)$/i.test(value)?value:value+'Z');
+  }
+  function allowed(){
+    return window.hasMarketAccess?.()===true && Date.now()<expiresAt();
+  }
+  function openTool(button){
+    if(document.body.classList.contains('chartFocus'))$('phoneFocus')?.click();
+    button.click();
+    if(matchMedia('(max-width:1180px)').matches)$('toolDock').scrollIntoView({block:'start'});
+  }
+  function resetSelection(){
+    mode='all';selected=null;historyOpen=false;expanded.clear();
+    if(guide.open)guide.close();
+    guide.replaceChildren();
+  }
+  function showLocked(){
+    const label=t('订阅或试用期间，可筛选信号、查看解读和历史记录。',
+      'Signal filters, details and history require an active subscription or trial.');
+    const top=node('div','sgBar'),body=node('div','sgContent');
+    top.append(node('strong','',t('信号工具','Signal tools')));
+    const signedIn=!!window.__AUTH_USER_ID__;
+    const unverified=signedIn && window.__ENTITLEMENT__?.user_id!==window.__AUTH_USER_ID__;
+    const action=unverified?t('查看账户','View account'):
+      signedIn?t('查看订阅方案','View plans'):t('登录或订阅','Sign in or subscribe');
+    body.append(node('div','sgFact',label),
+      btn('sgAccess',action,
+        ()=>openTool(document.querySelector('[data-tool="account"]'))));
+    $('signalSummary').replaceChildren(top,body);
+    $('signalHistory').hidden=true;
+    $('signalTitle').textContent='';
+    filter.disabled=true;
+    filter.replaceChildren();
+    rows.replaceChildren();
+    $('signalAll').setAttribute('aria-pressed','true');
+    $('signalScope').textContent=t('筛选','Filter');
+    toggle.setAttribute('aria-pressed','false');
+    toggle.setAttribute('data-locked','');
+    toggle.title=label;
+    toggle.setAttribute('aria-label',t('筛选，需订阅或试用','Filter, subscription or trial required'));
+    rail.title=t('信号解读，需订阅或试用','Signal details, subscription or trial required');
+    rail.setAttribute('aria-label',rail.title);
+    icon?.setAttribute('d',lock);
+    $('signalStrip').hidden=!binding;
+  }
+  function enableTools(){
+    toggle.removeAttribute('data-locked');
+    toggle.removeAttribute('aria-label');
+    if(funnel)icon.setAttribute('d',funnel);
+    rail.title=t('信号解读与筛选','Signal details and filters');
+    rail.setAttribute('aria-label',rail.title);
+    $('signalHistory').hidden=false;
+    filter.disabled=false;
+    filter.setAttribute('aria-label',t('筛选图表与记录','Filter chart and history'));
+    filter.replaceChildren(...Object.entries(modes).map(([key,label])=>new Option(t(...label),key)));
+    filter.value=mode;
+  }
   function showGuide(){
+    if(!allowed())return reconcileAccess();
     const heading=node('h2','',t('如何阅读信号','Reading signals'));
     heading.id='sgGuideTitle';
     guide.replaceChildren(heading);
@@ -178,6 +245,7 @@
     else if(last>=0 && last<snap.bars.length-1)body.append(node('div','sgDim',t('解读截至 ','Based on bars through ')+stamp(last)));
   }
   function render(reset=false,redraw=true){
+    if(!allowed())return reconcileAccess();
     if(!current)return;
     const previous=reset?0:rows.scrollTop;
     const groups=new Map(),list=[];
@@ -245,31 +313,67 @@
     if(redraw)current.draw(all?current.snap.signals:list.flatMap(displayed).map(e=>e.raw).sort((a,b)=>a.time-b.time));
   }
   function change(key){
+    if(!allowed())return reconcileAccess();
     mode=key;selected=null;expanded.clear();filter.value=mode;
     historyOpen=mode==='ended';
     render(true);
   }
   function localize(){
-    const rail=document.querySelector('[data-tool="signals"]');
-    rail.title=t('信号解读与筛选','Signal details and filters');rail.setAttribute('aria-label',rail.title);
     $('signalStrip').setAttribute('aria-label',t('图表信号','Chart signals'));
     $('signalAll').textContent=t(...modes.all);
-    filter.setAttribute('aria-label',t('筛选图表与记录','Filter chart and history'));
-    filter.replaceChildren(...Object.entries(modes).map(([key,label])=>new Option(t(...label),key)));
-    filter.value=mode;
-    if(current)render(false,false);else $('signalSummary').textContent=t('等待行情数据…','Waiting for market data…');
+    reconcileAccess();
+  }
+  function reconcileAccess(newSnapshot=false){
+    clearTimeout(expiryTimer);
+    if(!allowed()){
+      const restore=!!current && mode!=='all';
+      current=null;
+      resetSelection();
+      showLocked();
+      if(binding && (newSnapshot||restore))binding.draw(binding.snap.signals);
+      return;
+    }
+    const remaining=expiresAt()-Date.now();
+    if(Number.isFinite(remaining)){
+      expiryTimer=setTimeout(()=>{
+        reconcileAccess();
+        if(!allowed()) window.Subscription?.refreshSubscriptionStatus();
+      },Math.max(1,Math.min(remaining,2147483647)));
+    }
+    if(current && current.owner!==window.__AUTH_USER_ID__){
+      current=null;resetSelection();
+    }
+    enableTools();
+    if(!binding){
+      $('signalSummary').textContent=t('等待行情数据…','Waiting for market data…');
+      return;
+    }
+    if(!newSnapshot && current)return render(false,false);
+    const {snap}=binding;
+    const reset=!current || current.snap.symbol!==snap.symbol || current.snap.tf!==snap.tf ||
+      current.snap.bars.at(-1)?.time!==snap.bars.at(-1)?.time;
+    if(reset){selected=null;expanded.clear();historyOpen=mode==='ended'}
+    current={...binding,owner:window.__AUTH_USER_ID__,...analyze(snap)};
+    render(reset);
   }
   filter.addEventListener('change',()=>change(filter.value));
-  $('signalAll').addEventListener('click',()=>change('all'));
-  $('signalToggle').addEventListener('click',()=>change(mode==='all'?'both':'all'));
+  $('signalAll').addEventListener('click',()=>{if(mode!=='all')change('all')});
+  toggle.addEventListener('click',()=>{
+    if(!allowed()){reconcileAccess();openTool(rail);return}
+    change(mode==='all'?'both':'all');
+  });
+  pane.addEventListener('click',event=>{
+    if(!event.target.closest('.sgAccess') && !allowed()){
+      event.stopImmediatePropagation();reconcileAccess();
+    }
+  },true);
+  window.addEventListener('darrius:subscription-status',()=>reconcileAccess());
+  window.addEventListener('darrius:auth-changed',()=>reconcileAccess());
   document.addEventListener('darrius:language-changed',localize);
   window.DarriusSignals={
     bind(snap,draw,locate){
-      const reset=!current || current.snap.symbol!==snap.symbol || current.snap.tf!==snap.tf ||
-        current.snap.bars.at(-1)?.time!==snap.bars.at(-1)?.time;
-      if(reset){selected=null;expanded.clear();historyOpen=mode==='ended'}
-      current={snap,draw,locate,...analyze(snap)};
-      render(reset);return true;
+      binding={snap,draw,locate};
+      reconcileAccess(true);return true;
     }
   };
   localize();
