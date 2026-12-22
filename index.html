@@ -1278,7 +1278,7 @@
     }
   </style>
   <link rel="stylesheet" href="css/dashboard-responsive.css?v=20261218_mobile1">
-  <link rel="stylesheet" href="css/signal-panel.css?v=20261221_s1">
+  <link rel="stylesheet" href="css/signal-panel.css?v=20261221_s2">
 </head>
 
 <body>
@@ -1448,9 +1448,17 @@
           <button type="submit" id="phoneGo">Load</button>
           <button type="button" id="phoneCancel">Cancel</button>
         </form>
-        <div id="hintText" data-i18n="loading">Loading…</div>
-        <button type="button" class="phoneOnly" id="phoneUnlock" hidden>Account</button>
-
+        <div id="chartStatus">
+          <div id="hintText" data-i18n="loading">Loading…</div>
+          <button type="button" class="phoneOnly" id="phoneUnlock" hidden>Account</button>
+          <div id="signalStrip" role="group" aria-label="Chart signals" hidden>
+            <button type="button" id="signalAll" aria-pressed="true">All signals</button>
+            <button type="button" id="signalToggle" aria-pressed="false">
+              <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M1.5 2.5h13L9.5 8v4.5l-3 1V8z"/></svg>
+              <span id="signalScope">Filter</span>
+            </button>
+          </div>
+        </div>
         <div id="tfQuick">
           <button class="tfBtn" data-tf="5m">5m</button>
           <button class="tfBtn" data-tf="15m">15m</button>
@@ -1492,10 +1500,6 @@
       </div>
 
       <div class="panelBody">
-        <div id="signalStrip" hidden>
-          <span id="signalScope"></span>
-          <button type="button" id="signalToggle"></button>
-        </div>
         <div id="chartWrap">
           <div id="chart"></div>
           <div id="sigOverlay"></div>
@@ -1511,7 +1515,7 @@
 
     <div id="toolDock">
       <div id="toolPanel">
-        <section class="toolView is-active" id="signalView" data-tool-view="signals">
+        <section class="toolView" id="signalView" data-tool-view="signals">
           <div id="signalSummary" aria-live="polite"></div>
           <section id="signalHistory">
             <div class="sgBar">
@@ -1526,7 +1530,7 @@
       <div class="panelBody">
 
         <!-- Market Pulse -->
-        <section class="toolView" data-tool-view="pulse">
+        <section class="toolView is-active" data-tool-view="pulse">
 
           <div class="toolViewHeader">
             <span data-i18n="marketPulse">Market Pulse</span>
@@ -1985,14 +1989,6 @@
         <button
           type="button"
           class="toolRailBtn is-active"
-          data-tool="signals" aria-label="Signals" title="Signals" aria-controls="signalView"
-        >
-          <svg viewBox="0 0 24 24" aria-hidden="true">
-            <path d="M3 17l6-6 4 4 8-10m-6 0h6v6M3 21h18"/>
-          </svg>
-        </button>
-        <button
-          type="button" class="toolRailBtn"
           data-tool="pulse"
           aria-label="Market Pulse"
           title="Market Pulse"
@@ -2029,6 +2025,16 @@
         >
           <svg viewBox="0 0 24 24" aria-hidden="true">
             <path d="M4 7h10M18 7h2M4 17h2M10 17h10M14 4v6M7 14v6"/>
+          </svg>
+        </button>
+
+        <button
+          type="button"
+          class="toolRailBtn"
+          data-tool="signals" aria-label="Signals" title="Signals" aria-controls="signalView"
+        >
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M3 17l6-6 4 4 8-10m-6 0h6v6M3 21h18"/>
           </svg>
         </button>
 
@@ -2127,7 +2133,7 @@
   </script>
   <script src="js/upgrade.guard.js?v=20261220_access1"></script>
 
-  <script src="js/signal-panel.js?v=20261221_s1"></script>
+  <script src="js/signal-panel.js?v=20261221_s2"></script>
   <script src="js/chart.core.js?v=20261221_s1"></script>
 
   <script src="js/market.pulse.js?v=20260926_remove_inflow"></script>
