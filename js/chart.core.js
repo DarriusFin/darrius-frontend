@@ -630,6 +630,7 @@
     },
 
     lastSnapshot: null,
+    signalTools: null,
     loadVersion: 0,
   };
 
@@ -912,11 +913,12 @@
   // -----------------------------
   // Network: fetch snapshot
   // -----------------------------
-  async function fetchSnapshot(symbol, tf, limit) {
+  async function fetchSnapshot(symbol, tf, limit, member) {
     const source = readSourceFromUI();
+    const endpoint = member ? "signal-snapshot" : "snapshot";
 
     const url =
-      `${API_BASE}/api/market/snapshot?symbol=${encodeURIComponent(symbol)}` +
+      `${API_BASE}/api/market/${endpoint}?symbol=${encodeURIComponent(symbol)}` +
       `&tf=${encodeURIComponent(tf)}` +
       `&limit=${encodeURIComponent(String(limit || DEFAULTS.limit))}` +
       (source ? `&source=${encodeURIComponent(source)}` : "");
@@ -953,7 +955,7 @@
     }
   }
 
-  function renderSnapshot(symbol, tf, rawSnap) {
+  function renderSnapshot(symbol, tf, rawSnap, signalTools = null) {
     const snap = normalizeSnapshot(rawSnap);
     if (!snap.ok) throw new Error("snapshot_not_ok");
 
@@ -1001,6 +1003,7 @@
       S.chart.timeScale().scrollToPosition(2, false);
     }
     S.lastSnapshot = snapshot;
+    S.signalTools = signalTools;
     window.__DARRIUS_CHART_STATE__ = snapshot;
 
     window.DarriusChart = {
@@ -1026,7 +1029,7 @@
       scale.scrollToPosition(Math.min(2, index + span * .48 - (snapshot.bars.length - 1)), false);
       if (matchMedia("(max-width:1180px)").matches) $("chartPanel")?.scrollIntoView({block:"start"});
     };
-    if (!safeRun("signalPanel", () => window.DarriusSignals?.bind(snapshot,draw,locate))) draw(snapshot.signals);
+    if (!safeRun("signalPanel", () => window.DarriusSignals?.bind(snapshot,draw,locate,signalTools))) draw(snapshot.signals);
 
     safeRun("emit", () => {
       window.dispatchEvent(new CustomEvent("darrius:chartUpdated", { detail: snapshot }));
@@ -1048,9 +1051,10 @@
         "Loading market snapshot..."
       );
 
-      const raw = await fetchSnapshot(symbol, tf, limit);
+      const raw = await fetchSnapshot(symbol, tf, limit, !!owner);
       if (version !== S.loadVersion || (owner && (!window.hasMarketAccess?.() || owner !== window.__AUTH_USER_ID__))) return false;
-      renderSnapshot(symbol, tf, raw);
+      if (!owner && window.hasMarketAccess?.()) return load();
+      renderSnapshot(symbol, tf, raw, owner ? raw.signal_tools : null);
 
       return true;
     } catch (e) {
@@ -1071,12 +1075,22 @@
     }
   }
 
+  // The public TSLA request may finish before the session is verified.
+  window.addEventListener("darrius:subscription-status", () => {
+    if (!window.hasMarketAccess?.()) S.signalTools = null;
+    else if (S.lastSnapshot && !S.signalTools) load();
+  });
+  window.addEventListener("darrius:auth-changed", () => {
+    if (!window.hasMarketAccess?.()) S.signalTools = null;
+  });
+
   function applyToggles() {
     if (S.lastSnapshot && S.lastSnapshot.bars) {
       renderSnapshot(
         S.lastSnapshot.symbol || readSymbolFromUI(),
         S.lastSnapshot.tf || getTF(S.opts.tfElId),
-        S.lastSnapshot
+        S.lastSnapshot,
+        S.signalTools
       );
     } else {
       load();
