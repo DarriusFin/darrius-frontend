@@ -1278,6 +1278,7 @@
     }
   </style>
   <link rel="stylesheet" href="css/dashboard-responsive.css?v=20261218_mobile1">
+  <link rel="stylesheet" href="css/signal-panel.css?v=20261221_s1">
 </head>
 
 <body>
@@ -1491,6 +1492,10 @@
       </div>
 
       <div class="panelBody">
+        <div id="signalStrip" hidden>
+          <span id="signalScope"></span>
+          <button type="button" id="signalToggle"></button>
+        </div>
         <div id="chartWrap">
           <div id="chart"></div>
           <div id="sigOverlay"></div>
@@ -1506,12 +1511,22 @@
 
     <div id="toolDock">
       <div id="toolPanel">
+        <section class="toolView is-active" id="signalView" data-tool-view="signals">
+          <div id="signalSummary" aria-live="polite"></div>
+          <section id="signalHistory">
+            <div class="sgBar">
+              <strong id="signalTitle">Signals</strong>
+              <select id="signalFilter" aria-label="Filter signals"></select>
+            </div>
+            <div id="signalRows" tabindex="0" role="region" aria-labelledby="signalTitle"></div>
+          </section>
+        </section>
     <!-- LEFT -->
     <div class="panel" id="leftPanel">
       <div class="panelBody">
 
         <!-- Market Pulse -->
-        <section class="toolView is-active" data-tool-view="pulse">
+        <section class="toolView" data-tool-view="pulse">
 
           <div class="toolViewHeader">
             <span data-i18n="marketPulse">Market Pulse</span>
@@ -1970,6 +1985,14 @@
         <button
           type="button"
           class="toolRailBtn is-active"
+          data-tool="signals" aria-label="Signals" title="Signals" aria-controls="signalView"
+        >
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M3 17l6-6 4 4 8-10m-6 0h6v6M3 21h18"/>
+          </svg>
+        </button>
+        <button
+          type="button" class="toolRailBtn"
           data-tool="pulse"
           aria-label="Market Pulse"
           title="Market Pulse"
@@ -2104,7 +2127,8 @@
   </script>
   <script src="js/upgrade.guard.js?v=20261220_access1"></script>
 
-  <script src="js/chart.core.js?v=20261220_access1"></script>
+  <script src="js/signal-panel.js?v=20261221_s1"></script>
+  <script src="js/chart.core.js?v=20261221_s1"></script>
 
   <script src="js/market.pulse.js?v=20260926_remove_inflow"></script>
   <script src="js/darrius.mutant.js?v=20261218_mobile1"></script>
@@ -2318,6 +2342,6 @@
 
 <script src="js/i18n.js?v=20260926_remove_inflow"></script>
 
-<script src="js/dashboard-mobile.js?v=20261218_mobile1"></script>
+<script src="js/dashboard-mobile.js?v=20261221_s1"></script>
 </body>
 </html>
