@@ -1,4 +1,4 @@
-// Display-only companion to server-provided EMA 7/20 crossover signals.
+// Display the signal states and filter results supplied by the server.
 (() => {
   'use strict';
   const $ = id => document.getElementById(id);
@@ -17,7 +17,7 @@
     group:['合并预警','Group alerts'],
     confirmed:['仅看确认','Confirmed'], move:['同向延续','Follow-through'],
     atr:['低偏离 ≤ 2 ATR','Within 2 ATR'],
-    active:['尚未失效','Open signals'], ended:['已失效','Expired'],
+    active:['进行中','Open signals'], ended:['已结束','Ended'],
     B:['看多确认 B','Bullish B'], S:['看空确认 S','Bearish S'],
     eB:['看多预警 eB','Bullish eB'], eS:['看空预警 eS','Bearish eS']
   };
@@ -44,21 +44,21 @@
   }
   const states={
     pending:['等待确认','Pending'],confirmed:['已确认','Confirmed'],missed:['未确认','Not confirmed'],
-    superseded:['已转向','Reversed'],live:['条件成立','In effect'],watch:['观察中','Watch'],
-    ended:['已失效','Expired'],opposite:['反向失效','Reversed'],reset:['回到原侧','Restored']
+    superseded:['已转向','Reversed'],live:['持续中','Ongoing'],watch:['观察中','Watch'],
+    ended:['已结束','Ended'],opposite:['反向结束','Reversed'],reset:['恢复原方向','Resumed']
   };
   const matches=e=>mode==='all'||mode==='group'||e.filters.includes(mode);
   function reason(e){
     const day=short(e.changed);
     switch(e.state){
-      case 'live':return t('尚未连续两根反穿 EMA 20。','No two consecutive closes across EMA 20.');
-      case 'watch':return t(day+' 首次反穿 EMA 20，等待下一根。',day+' crossed EMA 20. Await the next close.');
-      case 'reset':return t(day+' 回到均线原侧，连续计数清零。',day+' returned to the original side. Count reset.');
-      case 'ended':return t(day+' 连续两根收在 EMA 20 另一侧。',day+' · Two closes across EMA 20.');
-      case 'superseded':case 'opposite':return t(day+' 出现反向交叉，旧方向结束。',day+' · Opposite crossover ended this signal.');
-      case 'confirmed':return t(day+' 收盘满足确认条件。',day+' · Close met the confirmation rule.');
-      case 'missed':return t(day+' 第二根收盘未满足确认条件。',day+' · Second close failed the rule.');
-      default:return e.bull?t('两根后收盘不低于 EMA 20 才确认。','Second close must be at or above EMA 20.'):t('两根后收盘不高于 EMA 20 才确认。','Second close must be at or below EMA 20.');
+      case 'live':return t('截至最近一次收盘，该信号仍在持续。','This signal was ongoing at the latest close.');
+      case 'watch':return t(day+' 收盘时走势减弱，等待下一次收盘。',day+' · The move weakened. Awaiting the next close.');
+      case 'reset':return t(day+' 收盘时价格回到原方向，信号继续。',day+' · Price moved back in the original direction. The signal continues.');
+      case 'ended':return t(day+' 收盘时，价格走势不再支持原方向，信号结束。',day+' · The signal ended because closing prices no longer supported the move.');
+      case 'superseded':case 'opposite':return t(day+' 出现反向预警，原信号结束。',day+' · An opposite alert ended the earlier signal.');
+      case 'confirmed':return t(day+' 预警已确认为'+(e.bull?'看多信号 B。':'看空信号 S。'),day+' · The alert was confirmed as a '+(e.bull?'bullish signal (B).':'bearish signal (S).'));
+      case 'missed':return t(day+' 预警结束，未形成确认信号。',day+' · This alert ended without confirmation.');
+      default:return t('预警已出现，等待收盘确认。','An alert has appeared. Confirmation is pending.');
     }
   }
   function badge(e){return node('span','sgBadge '+(e.bull?'sgBuy':'sgSell')+(e.early?' sgEarly':''),e.side)}
@@ -149,10 +149,10 @@
     heading.id='sgGuideTitle';
     guide.replaceChildren(heading);
     for(const [key,description] of [
-      [t('交叉预警','Crossover alerts'),t('EMA 7 上穿 EMA 20 产生 eB，下穿产生 eS。信号计算独立于图表上显示的均线。','EMA 7 crossing above EMA 20 creates eB. Crossing below creates eS. The chart’s visible averages can differ.')],
-      [t('两根后确认','Two bars later'),t('没有新交叉时，第二根收盘不低于 EMA 20 确认 B，不高于 EMA 20 确认 S，方向与预警一致。','Without another crossover, eB becomes B if the second close is at or above EMA 20. For eS, the close must be at or below it to confirm S.')],
-      [t('可选筛选','Optional filter'),t('点击图表上方的「筛选」，只显示价格同向延续且偏离不超过 2 ATR 的确认信号。B 的确认价须高于预警价，S 须低于预警价。偏离指确认收盘价与 EMA 20 的距离，ATR 取最近 14 根的平均真实波幅。','Filter shows confirmations with follow-through within 2 ATR of EMA 20. B must close above its alert price and S below it. ATR here is the mean true range over 14 bars.')],
-      [t('观察与失效','Watch and expiry'),t('首次收在均线另一侧转为观察，下一根回到原侧则重新计数。连续两根反穿或出现反向交叉即失效。筛掉的预警也会触发失效。','One close across EMA 20 starts a watch. A return resets the count. Two consecutive closes across it or an opposite crossover end the signal, even when that crossover is filtered out.')],
+      [t('预警','Alerts'),t('eB 表示看多预警，eS 表示看空预警。预警出现后，走势还需要进一步确认。','eB is a bullish alert. eS is a bearish alert. Both await confirmation.')],
+      [t('确认','Confirmation'),t('B 表示看多信号已确认，S 表示看空信号已确认。部分预警会在确认前结束。','B confirms a bullish signal. S confirms a bearish signal. Some alerts end without confirmation.')],
+      [t('观察与结束','Watch and end states'),t('走势减弱时，信号进入观察。如果走势恢复，信号会继续。如果收盘走势不再支持原方向，或出现反向预警，信号就会结束。「已结束」只说明信号已停止跟踪，不评价当时的判断对错。','A weakening move puts a signal on watch. It can resume if the move recovers. The signal ends when closing prices no longer support it or an opposite alert appears. “Ended” describes when tracking stopped, regardless of the outcome.')],
+      [t('可选筛选','Optional filter'),t('点击图表上方的「筛选」，只显示价格同向延续且偏离不超过 2 ATR 的确认信号。ATR 衡量价格波动幅度。点击「全部信号」可恢复原图。','Select Filter to see confirmed signals with follow-through and a gap of up to 2 ATR. ATR measures price volatility. Select All signals to restore every marker.')],
       [t('图表与历史','Chart and history'),t('默认显示图表上的全部信号。解读以已收盘的 K 线为准，已结束的记录收在「历史信号」中。展开或收起历史不影响图表。合并模式可将相隔不超过 5 根的反向预警归组。信号不代表未来涨跌概率。','The chart starts with all signals. Details use closed bars. Opening or closing history leaves the chart unchanged. Group mode combines opposing alerts up to five bars apart. Signals are not forecast probabilities.')]
     ])guide.append(node('strong','',key),node('p','',description));
     guide.append(btn('',t('关闭','Close'),()=>guide.close()));
@@ -168,22 +168,33 @@
       const head=node('div','sgHead');
       head.append(badge(e),node('b','',title(e)),node('span','sgState',t(...states[e.state])));
       const when=btn('sgLocate',stamp(e.i)+'  ·  '+t('定位图表','Show on chart')+' ↗',()=>current.locate(e.i));
-      const fact=e.early?(e.bull?t('EMA 7 上穿 EMA 20。','EMA 7 crossed above EMA 20.'):t('EMA 7 下穿 EMA 20。','EMA 7 crossed below EMA 20.')):
-        (e.bull?t('收盘不低于 EMA 20','Close ≥ EMA 20'):t('收盘不高于 EMA 20','Close ≤ EMA 20'))+
-        (e.origin==null?'':e.moving?t('，价格同向延续。',' · Follow-through.'):t('，价格未同向延续。',' · No follow-through.'));
       const nums=e.early?t('预警收盘 ','Alert close ')+number(e.c):
-        t('预警 → 确认  ','Alert → signal  ')+number(e.from)+' → '+number(e.c);
-      body.append(head,when,node('div','sgFact',fact),node('div','sgNums',nums),
-        node('div','sgDim','EMA 20  '+number(e.ema)+'  ·  '+t('偏离 ','Gap ')+(e.ema?((e.c/e.ema-1)*100).toFixed(2)+'%':'—')+(e.atr>0?'  /  '+(Math.abs(e.c-e.ema)/e.atr).toFixed(2)+' ATR':'')),
-        node('div','sgWhy',reason(e)));
-    }else if(hasHistory){
-      body.append(node('div','sgFact',mode==='all'?t('当前没有有效信号。','No active signals.'):t('当前没有符合筛选条件的有效信号。','No active signals match this filter.')),
-        node('div','sgDim',t('展开历史信号可查看当时的解读和结束原因。','Open signal history to see how past signals ended.')));
+        e.from==null?t('确认收盘 ','Confirmation close ')+number(e.c):
+        t('预警 → 确认  ','Alert → confirmation  ')+number(e.from)+' → '+number(e.c);
+      body.append(head,when,node('div','sgNums',nums),node('div','sgWhy',reason(e)));
     }else{
-      body.append(node('div','sgFact',current.events.length?t('没有符合筛选条件的信号。','No matching signals.'):t('暂无已收盘信号。','No closed-bar signals yet.')));
-      if(current.events.length)body.append(btn('sgLocate',t('查看全部','Show all'),()=>change('all')));
+      const latest=current.events[0],unfiltered=mode==='all'||mode==='group';
+      let message;
+      if(forming && (unfiltered || !latest)){
+        message=t('新信号已出现，等待本根 K 线收盘后解读。','A new signal has appeared. Details will be available when this bar closes.');
+      }else if(!latest){
+        message=t('这段行情中尚未出现信号。','No signals have appeared in this chart range yet.');
+      }else if(unfiltered || (mode==='active' && !forming)){
+        const day=short(latest.changed);
+        message=latest.state==='missed'
+          ?t('上次预警于 '+day+' 结束，未获确认。此后还没有新信号。','The last alert ended on '+day+' without confirmation. No new signal has appeared since.')
+          :t('上一条信号于 '+day+' 结束。此后还没有新信号。','The last signal ended on '+day+'. No new signal has appeared since.');
+      }else{
+        message=hasHistory?t('本次筛选只匹配到历史信号。','Only past signals match this filter.'):
+          t('这段行情中有信号，但都不符合当前筛选条件。','Signals appeared in this chart range, but none match this filter.');
+      }
+      body.append(node('div','sgFact',message));
+      if(hasHistory)body.append(node('div','sgDim',t('展开「历史信号」可查看当时的解读和结束原因。','Expand Signal history to review past signals and why they ended.')));
+      else if(latest)body.append(btn('sgLocate',t('查看全部信号','Show all signals'),()=>change('all')));
     }
-    if(forming)body.append(node('div','sgDim',t('最新信号待收盘后解读。','The latest signal is pending the bar close.')));
+    if(forming){
+      if(e || (current.events.length && mode!=='all' && mode!=='group'))body.append(node('div','sgDim',t('最新信号待收盘后解读。','The latest signal is pending the bar close.')));
+    }
     else if(last>=0 && last<snap.bars.length-1)body.append(node('div','sgDim',t('解读截至 ','Based on bars through ')+stamp(last)));
   }
   function render(reset=false,redraw=true){
@@ -250,7 +261,7 @@
     $('signalAll').setAttribute('aria-pressed',String(all));
     $('signalToggle').setAttribute('aria-pressed',String(!all));
     $('signalScope').textContent=all?t('筛选','Filter'):t(...modes[mode]);
-    $('signalToggle').title=all?t('只看同向延续且偏离 ≤ 2 ATR 的确认信号','Confirmations with follow-through within 2 ATR of EMA 20'):t('取消筛选','Clear filter');
+    $('signalToggle').title=all?t('只看同向延续且偏离 ≤ 2 ATR 的确认信号','Confirmed signals with follow-through and a gap of up to 2 ATR'):t('取消筛选','Clear filter');
     explain(pick,history.length>0);
     if(redraw)current.draw(all?current.snap.signals:list.flatMap(displayed).map(e=>e.raw).sort((a,b)=>a.time-b.time));
   }
