@@ -1278,7 +1278,7 @@
     }
   </style>
   <link rel="stylesheet" href="css/dashboard-responsive.css?v=20261218_mobile1">
-  <link rel="stylesheet" href="css/signal-panel.css?v=20261221_s2">
+  <link rel="stylesheet" href="css/signal-panel.css?v=20261221_s3">
 </head>
 
 <body>
@@ -1517,10 +1517,10 @@
       <div id="toolPanel">
         <section class="toolView" id="signalView" data-tool-view="signals">
           <div id="signalSummary" aria-live="polite"></div>
-          <section id="signalHistory">
+          <section id="signalHistory" hidden>
             <div class="sgBar">
               <strong id="signalTitle">Signals</strong>
-              <select id="signalFilter" aria-label="Filter signals"></select>
+              <select id="signalFilter" aria-label="Filter signals" disabled></select>
             </div>
             <div id="signalRows" tabindex="0" role="region" aria-labelledby="signalTitle"></div>
           </section>
@@ -2133,7 +2133,7 @@
   </script>
   <script src="js/upgrade.guard.js?v=20261220_access1"></script>
 
-  <script src="js/signal-panel.js?v=20261221_s2"></script>
+  <script src="js/signal-panel.js?v=20261221_s3"></script>
   <script src="js/chart.core.js?v=20261221_s1"></script>
 
   <script src="js/market.pulse.js?v=20260926_remove_inflow"></script>
