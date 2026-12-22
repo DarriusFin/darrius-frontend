@@ -5,15 +5,25 @@
   const t = (zh,en) => document.documentElement.lang.startsWith('zh') ? zh : en;
   const pane = $('signalView'), rows = $('signalRows'), filter = $('signalFilter');
   if (!pane || !rows || !filter) return;
+  // An older cached dashboard has the scope label next to the toggle.
+  if (!$('signalAll')) {
+    const all = document.createElement('button');
+    all.id='signalAll'; all.type='button';
+    $('signalToggle').append($('signalScope'));
+    $('signalStrip').prepend(all);
+  }
   const modes = {
-    group:['合并预警','Group alerts'], all:['全部信号','All signals'],
+    all:['全部信号','All signals'], both:['同向且 ≤ 2 ATR','Follow + ≤ 2 ATR'],
+    group:['合并预警','Group alerts'],
     confirmed:['仅看确认','Confirmed'], move:['同向延续','Follow-through'],
-    atr:['低偏离 ≤ 2 ATR','Within 2 ATR'], both:['同向且 ≤ 2 ATR','Follow + ≤ 2 ATR'],
+    atr:['低偏离 ≤ 2 ATR','Within 2 ATR'],
     active:['尚未失效','Open signals'], ended:['已失效','Expired'],
     B:['看多确认 B','Bullish B'], S:['看空确认 S','Bearish S'],
     eB:['看多预警 eB','Bullish eB'], eS:['看空预警 eS','Bearish eS']
   };
-  let mode='both', current=null, selected=null, expanded=new Set();
+  let mode='all', current=null, selected=null, historyOpen=false;
+  const expanded=new Set();
+  const isOpen=e=>['live','reset','watch','pending'].includes(e.state);
   const number=n=>Number.isFinite(n)?n.toFixed(Math.abs(n)<1?4:2):'—';
   const stamp=i=>window.DarriusChart.formatDisplayTime(current.snap.bars[i].time);
   const short=i=>stamp(i).slice(0,4)===stamp(current.snap.bars.length-1).slice(0,4)?stamp(i).slice(5):stamp(i);
@@ -102,7 +112,7 @@
       case 'move':return e.moving;
       case 'atr':return e.near;
       case 'both':return e.near && e.moving;
-      case 'active':return ['live','reset','watch','pending'].includes(e.state);
+      case 'active':return isOpen(e);
       case 'ended':return ['ended','opposite','superseded','missed'].includes(e.state);
       default:return e.side===mode;
     }
@@ -132,14 +142,14 @@
     for(const [key,description] of [
       [t('交叉预警','Crossover alerts'),t('EMA 7 上穿 EMA 20 产生 eB，下穿产生 eS。信号计算独立于图表上显示的均线。','EMA 7 crossing above EMA 20 creates eB. Crossing below creates eS. The chart’s visible averages can differ.')],
       [t('两根后确认','Two bars later'),t('没有新交叉时，第二根收盘不低于 EMA 20 确认 B，不高于 EMA 20 确认 S，方向与预警一致。','Without another crossover, eB becomes B if the second close is at or above EMA 20. For eS, the close must be at or below it to confirm S.')],
-      [t('默认筛选','Default filter'),t('B 的确认价须高于预警价，S 须低于预警价。同时，确认收盘与 EMA 20 的距离不超过最近 14 根平均真实波幅的两倍。筛选依据是当时的数据，历史记录可包含已失效信号。','B must close higher than its alert and S lower. Distance from EMA 20 must be at most twice the mean true range of 14 bars. Filters use values at issue, so historical matches may have expired.')],
+      [t('可选筛选','Optional filter'),t('点击图表上方的「筛选」，只显示价格同向延续且偏离不超过 2 ATR 的确认信号。B 的确认价须高于预警价，S 须低于预警价。偏离指确认收盘价与 EMA 20 的距离，ATR 取最近 14 根的平均真实波幅。','Filter shows confirmations with follow-through within 2 ATR of EMA 20. B must close above its alert price and S below it. ATR here is the mean true range over 14 bars.')],
       [t('观察与失效','Watch and expiry'),t('首次收在均线另一侧转为观察，下一根回到原侧则重新计数。连续两根反穿或出现反向交叉即失效。筛掉的预警也会触发失效。','One close across EMA 20 starts a watch. A return resets the count. Two consecutive closes across it or an opposite crossover end the signal, even when that crossover is filtered out.')],
-      [t('查看全部','Show all'),t('按已收盘的 K 线逐条显示。合并模式将相隔不超过 5 根的反向预警归组，点击可展开。信号不代表未来涨跌概率。','Shows individual closed-bar signals. Group mode combines opposing alerts up to five bars apart. Expand to see each one. Signals are not forecast probabilities.')]
+      [t('图表与历史','Chart and history'),t('默认显示图表上的全部信号。解读以已收盘的 K 线为准，已结束的记录收在「历史信号」中。展开或收起历史不影响图表。合并模式可将相隔不超过 5 根的反向预警归组。信号不代表未来涨跌概率。','The chart starts with all signals. Details use closed bars. Opening or closing history leaves the chart unchanged. Group mode combines opposing alerts up to five bars apart. Signals are not forecast probabilities.')]
     ])guide.append(node('strong','',key),node('p','',description));
     guide.append(btn('',t('关闭','Close'),()=>guide.close()));
     guide.showModal();
   }
-  function explain(e){
+  function explain(e,hasHistory=false){
     const parent=$('signalSummary'),{snap,last,forming}=current;
     const top=node('div','sgBar');
     top.append(node('strong','',t('信号解读','Signal details')),btn('sgHelp',t('规则','Rules'),showGuide),node('span','sgDim',snap.symbol+' · '+snap.tf));
@@ -157,13 +167,17 @@
       body.append(head,when,node('div','sgFact',fact),node('div','sgNums',nums),
         node('div','sgDim','EMA 20  '+number(e.ema)+'  ·  '+t('偏离 ','Gap ')+(e.ema?((e.c/e.ema-1)*100).toFixed(2)+'%':'—')+(e.atr>0?'  /  '+(Math.abs(e.c-e.ema)/e.atr).toFixed(2)+' ATR':'')),
         node('div','sgWhy',reason(e)));
+    }else if(hasHistory){
+      body.append(node('div','sgFact',mode==='all'?t('当前没有有效信号。','No active signals.'):t('当前没有符合筛选条件的有效信号。','No active signals match this filter.')),
+        node('div','sgDim',t('展开历史信号可查看当时的解读和结束原因。','Open signal history to see how past signals ended.')));
     }else{
       body.append(node('div','sgFact',current.events.length?t('没有符合筛选条件的信号。','No matching signals.'):t('暂无已收盘信号。','No closed-bar signals yet.')));
       if(current.events.length)body.append(btn('sgLocate',t('查看全部','Show all'),()=>change('all')));
     }
-    if(last<snap.bars.length-1)body.append(node('div','sgDim',forming?t('末根信号待收盘核实，尚未计入。','Latest signal pending bar finality.'):t('末根待核实，未计入状态。','Latest bar pending verification.')));
+    if(forming)body.append(node('div','sgDim',t('最新信号待收盘后解读。','The latest signal is pending the bar close.')));
+    else if(last>=0 && last<snap.bars.length-1)body.append(node('div','sgDim',t('解读截至 ','Based on bars through ')+stamp(last)));
   }
-  function render(reset=false){
+  function render(reset=false,redraw=true){
     if(!current)return;
     const previous=reset?0:rows.scrollTop;
     const groups=new Map(),list=[];
@@ -173,7 +187,10 @@
         const bucket=[e];groups.set(e.group,bucket);list.push(bucket);
       }else list.push([e]);
     }
-    const visible=list.flatMap(g=>expanded.has(g[0].group)?g:[g[0]]);
+    // The disclosure controls only the list. Never drop chart markers when it closes.
+    const displayed=g=>expanded.has(g[0].group)?g:[g[0]];
+    const open=list.filter(g=>isOpen(g[0])), history=list.filter(g=>!isOpen(g[0]));
+    const visible=(historyOpen?open.concat(history):open).flatMap(displayed);
     const pick=visible.find(e=>e.time===selected)||visible[0];
     selected=pick?.time??null;
     const fragment=document.createDocumentFragment();
@@ -182,53 +199,75 @@
       rows.querySelector('[aria-current=true]')?.removeAttribute('aria-current');
       b.setAttribute('aria-current','true');explain(e);
     };
-    for(const g of list){
+    function addGroup(g,container){
       const root=g[0],show=expanded.has(root.group);
-      for(const e of (show?g:[root])){
+      for(const e of displayed(g)){
         const b=btn('sgEntry'+(e!==root?' sgChild':''),null,()=>choose(e,b));
         b.dataset.side=e.side;b.dataset.time=e.time;b.dataset.state=e.state;
         b.setAttribute('aria-label',stamp(e.i)+' '+title(e)+' '+t(...states[e.state])+' '+number(e.c));
         if(selected===e.time)b.setAttribute('aria-current','true');
         b.append(node('time','',short(e.i)),badge(e),node('span','',t(...states[e.state])),node('b','',number(e.c)));
-        fragment.append(b);
+        container.append(b);
         if(g.length>1 && e===root){
           const toggle=btn('sgGroup',t('5 根内反向 · 共 '+g.length+' 条','Reversals ≤ 5 bars · '+g.length+' alerts')+(show?'  −':'  +'),()=>{
             if(show)expanded.delete(root.group);else expanded.add(root.group);
             if(show&&g.some(x=>x.time===selected))selected=root.time;
             render();rows.querySelector('[data-group="'+root.group+'"]')?.focus({preventScroll:true});
           });
-          toggle.dataset.group=root.group;toggle.setAttribute('aria-expanded',String(show));fragment.append(toggle);
+          toggle.dataset.group=root.group;toggle.setAttribute('aria-expanded',String(show));container.append(toggle);
         }
       }
     }
+    open.forEach(g=>addGroup(g,fragment));
+    if(history.length){
+      const toggle=btn('sgHistoryToggle',t('历史信号','Signal history')+' · '+history.length,()=>{
+        historyOpen=!historyOpen;
+        render(true,false);
+        $('sgHistoryToggle').focus({preventScroll:true});
+      });
+      toggle.id='sgHistoryToggle';
+      toggle.setAttribute('aria-expanded',String(historyOpen));
+      toggle.setAttribute('aria-controls','sgPast');
+      toggle.append(node('span','',historyOpen?t('收起','Hide'):t('展开','Show')));
+      const past=node('div');past.id='sgPast';past.hidden=!historyOpen;
+      fragment.append(toggle,past);
+      if(historyOpen)history.forEach(g=>addGroup(g,past));
+    }
     rows.replaceChildren(fragment);rows.scrollTop=previous;
-    $('signalTitle').textContent=t('信号记录','History')+' · '+list.length;
+    $('signalTitle').textContent=t('信号记录','Signals');
+    const all=mode==='all';
     $('signalStrip').hidden=false;
-    $('signalScope').textContent=(mode==='both'?t('同向确认 · 偏离 ≤ 2 ATR','Follow-through ≤ 2 ATR'):t(...modes[mode]))+'  ·  '+visible.length+'/'+current.events.length;
-    $('signalToggle').textContent=mode==='all'?t('恢复精选','Filtered'):t('显示全部','Show all');
-    explain(pick);
-    current.draw(visible.map(e=>e.raw).sort((a,b)=>a.time-b.time));
+    $('signalAll').setAttribute('aria-pressed',String(all));
+    $('signalToggle').setAttribute('aria-pressed',String(!all));
+    $('signalScope').textContent=all?t('筛选','Filter'):t(...modes[mode]);
+    $('signalToggle').title=all?t('只看同向延续且偏离 ≤ 2 ATR 的确认信号','Confirmations with follow-through within 2 ATR of EMA 20'):t('取消筛选','Clear filter');
+    explain(pick,history.length>0);
+    if(redraw)current.draw(all?current.snap.signals:list.flatMap(displayed).map(e=>e.raw).sort((a,b)=>a.time-b.time));
   }
   function change(key){
     mode=key;selected=null;expanded.clear();filter.value=mode;
+    historyOpen=mode==='ended';
     render(true);
   }
   function localize(){
     const rail=document.querySelector('[data-tool="signals"]');
     rail.title=t('信号解读与筛选','Signal details and filters');rail.setAttribute('aria-label',rail.title);
+    $('signalStrip').setAttribute('aria-label',t('图表信号','Chart signals'));
+    $('signalAll').textContent=t(...modes.all);
     filter.setAttribute('aria-label',t('筛选图表与记录','Filter chart and history'));
     filter.replaceChildren(...Object.entries(modes).map(([key,label])=>new Option(t(...label),key)));
     filter.value=mode;
-    if(current)render();else $('signalSummary').textContent=t('等待行情数据…','Waiting for market data…');
+    if(current)render(false,false);else $('signalSummary').textContent=t('等待行情数据…','Waiting for market data…');
   }
   filter.addEventListener('change',()=>change(filter.value));
+  $('signalAll').addEventListener('click',()=>change('all'));
   $('signalToggle').addEventListener('click',()=>change(mode==='all'?'both':'all'));
   document.addEventListener('darrius:language-changed',localize);
   window.DarriusSignals={
     bind(snap,draw,locate){
       const reset=!current || current.snap.symbol!==snap.symbol || current.snap.tf!==snap.tf ||
         current.snap.bars.at(-1)?.time!==snap.bars.at(-1)?.time;
-      if(reset){selected=null;expanded.clear()}
+      if(reset){selected=null;expanded.clear();historyOpen=mode==='ended'}
       current={snap,draw,locate,...analyze(snap)};
       render(reset);return true;
     }
