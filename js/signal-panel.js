@@ -29,7 +29,7 @@
   const funnel=icon?.getAttribute('d');
   const lock='M3 7h10v7H3z M5 7V5a3 3 0 0 1 6 0v2 M8 10v1';
   const expanded=new Set();
-  const isOpen=e=>['live','reset','watch','pending'].includes(e.state);
+  const isOpen=e=>e.filters.includes('active');
   const number=n=>Number.isFinite(n)?n.toFixed(Math.abs(n)<1?4:2):'—';
   const stamp=i=>window.DarriusChart.formatDisplayTime(current.snap.bars[i].time);
   const short=i=>stamp(i).slice(0,4)===stamp(current.snap.bars.length-1).slice(0,4)?stamp(i).slice(5):stamp(i);
@@ -42,87 +42,12 @@
   function btn(cls,text,fn){
     const b=node('button',cls,text); b.type='button'; b.addEventListener('click',fn);return b;
   }
-  // No exchange finality flag on current snapshots. A new bar seals the previous
-  // one. Otherwise use the end of the New York calendar period conservatively.
-  function settled(snap){
-    const b=snap.bars.at(-1),n=snap.bars.length;
-    if(!b) return -1;
-    const explicit=b.closed??b.is_closed??b.final;
-    if(typeof explicit==='boolean')return n-(explicit?1:2);
-    const day=86400000, start=new Date(Number(b.time)*1000);
-    const asOf=Math.min(Date.now(),Number(snap.meta?.ts)*1000||Date.now());
-    const ny=new Intl.DateTimeFormat('sv-SE',{timeZone:'America/New_York'}).format(asOf);
-    const date=start.toISOString().slice(0,10);
-    if(snap.tf==='1d' && date<ny)return n-1;
-    if(snap.tf==='1w' && Date.parse(ny)>=Date.parse(date)+(6-start.getUTCDay())*day)return n-1;
-    if(['1M','1m'].includes(snap.tf) && date.slice(0,7)<ny.slice(0,7))return n-1;
-    if(/^(5m|15m|30m|1h|4h)$/.test(snap.tf)){
-      const span=parseInt(snap.tf,10)*(snap.tf.endsWith('h')?3600:60);
-      if(asOf>=(Number(b.time)+span+1200)*1000)return n-1;
-    }
-    return n-2;
-  }
-  function analyze(snap){
-    const bars=snap.bars, last=settled(snap);
-    const byTime=new Map(snap.signals.map(x=>[+x.time,x]));
-    const events=[],tr=[],closes=bars.map(b=>Number(b.close));
-    let ema=closes[0],alert=null,open=null,run=0,forming=false;
-    for(let i=0;i<bars.length;i++){
-      const b=bars[i], c=closes[i], prev=closes[i-1]??c;
-      ema=i?c*(2/21)+ema*(1-2/21):c;
-      tr.push(Math.max(+b.high,prev)-Math.min(+b.low,prev));
-      const raw=byTime.get(+b.time),side=String(raw?.side||raw?.label||raw?.text||'').trim();
-      const known=/^e?[BS]$/.test(side);
-      if(i>last){forming=known;continue}
-      const bull=side.endsWith('B'),early=side.startsWith('e');
-      if(open){
-        if(known && early && bull!==open.bull){
-          open.state='opposite';open.changed=i;open=null;
-        }else if(open.bull?c<ema:c>ema){
-          open.state=++run===2?'ended':'watch';open.changed=i;
-          if(run===2)open=null;
-        }else if(run){
-          open.state='reset';open.changed=i;run=0;
-        }
-      }
-      if(alert?.state==='pending' && (early || i>=alert.i+2)){
-        alert.state=early?'superseded':'missed';alert.changed=i;
-      }
-      if(!known)continue;
-      const atr=i>=13?tr.slice(-14).reduce((a,b)=>a+b,0)/14:NaN;
-      const e={raw,side,bull,early,i,c,ema,atr,time:+b.time,changed:i,group:i,state:early?'pending':'live'};
-      if(early){
-        if(alert && alert.bull!==bull && i-alert.i<=5)e.group=alert.group;
-        alert=e;
-      }else{
-        if(alert && alert.i===i-2 && alert.bull===bull){
-          e.origin=alert.i;e.from=alert.c;e.moving=(bull?1:-1)*(c-e.from)>0;
-          alert.state='confirmed';alert.changed=i;
-        }
-        e.near=atr>0 && Math.abs(c-ema)<=2*atr;
-        open=e;run=0;
-      }
-      events.push(e);
-    }
-    return {events:events.reverse(),last,forming};
-  }
   const states={
     pending:['等待确认','Pending'],confirmed:['已确认','Confirmed'],missed:['未确认','Not confirmed'],
     superseded:['已转向','Reversed'],live:['条件成立','In effect'],watch:['观察中','Watch'],
     ended:['已失效','Expired'],opposite:['反向失效','Reversed'],reset:['回到原侧','Restored']
   };
-  function matches(e){
-    switch(mode){
-      case 'group':case 'all':return true;
-      case 'confirmed':return !e.early;
-      case 'move':return e.moving;
-      case 'atr':return e.near;
-      case 'both':return e.near && e.moving;
-      case 'active':return isOpen(e);
-      case 'ended':return ['ended','opposite','superseded','missed'].includes(e.state);
-      default:return e.side===mode;
-    }
-  }
+  const matches=e=>mode==='all'||mode==='group'||e.filters.includes(mode);
   function reason(e){
     const day=short(e.changed);
     switch(e.state){
@@ -200,6 +125,23 @@
     filter.setAttribute('aria-label',t('筛选图表与记录','Filter chart and history'));
     filter.replaceChildren(...Object.entries(modes).map(([key,label])=>new Option(t(...label),key)));
     filter.value=mode;
+  }
+  function waitForTools(){
+    // A demo snapshot has raw markers only. Never reconstruct member data from it.
+    current=null;
+    resetSelection();
+    rows.replaceChildren();
+    $('signalHistory').hidden=true;
+    filter.disabled=true;
+    filter.replaceChildren();
+    $('signalAll').setAttribute('aria-pressed','true');
+    toggle.setAttribute('aria-pressed','false');
+    toggle.title=t('等待信号数据','Waiting for signal data');
+    $('signalScope').textContent=t('筛选','Filter');
+    const body=node('div','sgContent');
+    body.append(node('div','sgFact',t('正在等待信号数据。','Waiting for signal data.')),
+      btn('sgAccess',t('重新加载','Reload'),()=>window.ChartCore?.load()));
+    $('signalSummary').replaceChildren(body);
   }
   function showGuide(){
     if(!allowed())return reconcileAccess();
@@ -314,6 +256,7 @@
   }
   function change(key){
     if(!allowed())return reconcileAccess();
+    if(!current)return;
     mode=key;selected=null;expanded.clear();filter.value=mode;
     historyOpen=mode==='ended';
     render(true);
@@ -328,6 +271,7 @@
     if(!allowed()){
       const restore=!!current && mode!=='all';
       current=null;
+      if(binding)binding.tools=null;
       resetSelection();
       showLocked();
       if(binding && (newSnapshot||restore))binding.draw(binding.snap.signals);
@@ -344,22 +288,26 @@
       current=null;resetSelection();
     }
     enableTools();
-    if(!binding){
-      $('signalSummary').textContent=t('等待行情数据…','Waiting for market data…');
+    if(!binding?.tools){
+      waitForTools();
+      if(binding && newSnapshot)binding.draw(binding.snap.signals);
       return;
     }
     if(!newSnapshot && current)return render(false,false);
-    const {snap}=binding;
+    const {snap,tools}=binding;
     const reset=!current || current.snap.symbol!==snap.symbol || current.snap.tf!==snap.tf ||
       current.snap.bars.at(-1)?.time!==snap.bars.at(-1)?.time;
     if(reset){selected=null;expanded.clear();historyOpen=mode==='ended'}
-    current={...binding,owner:window.__AUTH_USER_ID__,...analyze(snap)};
+    const byTime=new Map(snap.signals.map(s=>[+s.time,s]));
+    const events=tools.events.map(e=>({...e,raw:byTime.get(e.time)}));
+    current={...binding,owner:window.__AUTH_USER_ID__,last:tools.last,forming:tools.forming,events};
     render(reset);
   }
   filter.addEventListener('change',()=>change(filter.value));
   $('signalAll').addEventListener('click',()=>{if(mode!=='all')change('all')});
   toggle.addEventListener('click',()=>{
     if(!allowed()){reconcileAccess();openTool(rail);return}
+    if(!current){openTool(rail);return}
     change(mode==='all'?'both':'all');
   });
   pane.addEventListener('click',event=>{
@@ -371,8 +319,8 @@
   window.addEventListener('darrius:auth-changed',()=>reconcileAccess());
   document.addEventListener('darrius:language-changed',localize);
   window.DarriusSignals={
-    bind(snap,draw,locate){
-      binding={snap,draw,locate};
+    bind(snap,draw,locate,tools=null){
+      binding={snap,draw,locate,tools};
       reconcileAccess(true);return true;
     }
   };
