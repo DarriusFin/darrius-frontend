@@ -84,7 +84,7 @@
     $('phoneUnlock').textContent = t('账户','Account');
     label($('symbol'), t('股票代码','Stock symbol'));
     label($('tf'), t('时间周期','Timeframe'));
-    const names = {pulse:t('市场情绪','Pulse'), rank:t('排行','Rankings'), controls:t('图表设置','Chart'), account:t('账户','Account')};
+    const names = {signals:t('信号','Signals'), pulse:t('市场情绪','Pulse'), rank:t('排行','Rankings'), controls:t('图表设置','Chart'), account:t('账户','Account')};
     rail.forEach(b => b.querySelector('.phoneOnly').textContent = names[b.dataset.tool]);
     reflectPermissions();
     reflectSelection();

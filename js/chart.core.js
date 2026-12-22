@@ -983,9 +983,6 @@
     if (S.toggles.aux && auxSeries.length) S.aux.setData(auxSeries);
     else S.aux.setData([]);
 
-    const markers = mapSignalsToMarkers(snap.signals || []);
-    setSeriesMarkersCompat(S.candle, markers);
-
     const snapshot = {
       ok: true,
       symbol,
@@ -1015,10 +1012,21 @@
       formatDisplayDate: (t) => extractDateLabel(t),
     };
 
-    safeRun("badgeOverlay", () => {
-      const chartEl = $(S.opts.chartElId);
-      BadgeOverlay.update(S.chart, S.candle, chartEl, snapshot.signals, snapshot.bars);
-    });
+    // Filtering changes the visible markers only. All consumers keep the raw snapshot.
+    const draw = (signals) => {
+      if (S.lastSnapshot !== snapshot) return;
+      safeRun("signalMarkers", () => setSeriesMarkersCompat(S.candle, mapSignalsToMarkers(signals)));
+      safeRun("badgeOverlay", () => BadgeOverlay.update(S.chart, S.candle, $(S.opts.chartElId), signals, snapshot.bars));
+    };
+    const locate = (index) => {
+      if (S.lastSnapshot !== snapshot) return;
+      const scale = S.chart.timeScale();
+      const range = scale.getVisibleLogicalRange();
+      const span = range ? range.to - range.from : 55;
+      scale.scrollToPosition(Math.min(2, index + span * .48 - (snapshot.bars.length - 1)), false);
+      if (matchMedia("(max-width:1180px)").matches) $("chartPanel")?.scrollIntoView({block:"start"});
+    };
+    if (!safeRun("signalPanel", () => window.DarriusSignals?.bind(snapshot,draw,locate))) draw(snapshot.signals);
 
     safeRun("emit", () => {
       window.dispatchEvent(new CustomEvent("darrius:chartUpdated", { detail: snapshot }));
