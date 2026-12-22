@@ -6,6 +6,7 @@
 #signalStrip button:hover {background:#1d2e40;color:#fff}
 #signalStrip button[aria-pressed=true] {color:#74f0d5;background:#193d40}
 #signalStrip button:focus-visible {outline:2px solid #73e8d3}
+#signalStrip #signalToggle[data-locked] {color:#b6c8db}
 @media (min-width:961px),(min-width:761px) and (not (pointer:coarse)){
   #signalStrip {order:1}
   #chartActions {order:2}
@@ -33,6 +34,7 @@
 #signalView.is-active {display:grid;grid-template-rows:auto minmax(0,1fr);height:100%;min-height:0;flex:1;gap:10px;padding:10px;box-sizing:border-box;font:13px/1.45 system-ui,sans-serif;font-variant-numeric:tabular-nums;color:#edf3f9}
 #signalSummary,#signalHistory {min-width:0;border:1px solid #293748;background:#101a28;border-radius:10px}
 #signalHistory {display:flex;flex-direction:column;min-height:0;max-height:100%;align-self:start;overflow:hidden}
+#signalHistory[hidden] {display:none}
 #signalView .sgBar,#signalView .sgHead {display:flex;align-items:center;gap:7px;justify-content:space-between}
 #signalView .sgBar {padding:0 12px;min-height:42px;flex:none;border-bottom:1px solid #273446}
 #signalView .sgBar strong {font-size:13px;font-weight:650}
@@ -53,6 +55,8 @@
 #signalView .sgState {color:#a9ccdb;font-size:12px;margin-left:auto}
 #signalView button {border:0;background:none;cursor:pointer;font-family:inherit;font-variant-numeric:inherit;box-shadow:none;min-width:0;min-height:0;border-radius:0;white-space:normal;margin:0}
 #signalView button:focus-visible,#signalRows:focus-visible {outline:2px solid #62d6c0;outline-offset:-2px}
+#signalView .sgAccess {display:block;width:100%;margin-top:14px;min-height:40px;border:1px solid #38766e;border-radius:8px;background:#163637;color:#83efd7;font-size:13px;font-weight:600}
+#signalView .sgAccess:hover {background:#1d4746}
 #signalView .sgLocate,#signalView .sgGroup {color:#8ddce1;font-size:12px;padding:6px 0;text-align:left;line-height:1.45}
 #signalView .sgLocate:hover,#signalView .sgGroup:hover {text-decoration:underline}
 #signalView .sgFact {margin:2px 0 6px}
