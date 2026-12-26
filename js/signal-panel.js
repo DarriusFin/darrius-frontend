@@ -45,17 +45,24 @@
   const states={
     forming:['形成中','Forming'],
     pending:['等待确认','Pending'],confirmed:['已确认','Confirmed'],missed:['未确认','Not confirmed'],
-    superseded:['已转向','Reversed'],live:['持续中','Ongoing'],watch:['观察中','Watch'],
-    ended:['已结束','Ended'],opposite:['反向结束','Reversed'],reset:['恢复原方向','Resumed']
+    superseded:['已转向','Reversed'],live:['跟踪中','Tracking'],watch:['观察中','Watch'],
+    ended:['已结束','Ended'],opposite:['反向结束','Reversed'],reset:['恢复跟踪','Tracking']
   };
   const matches=e=>mode==='all'||mode==='group'||e.filters.includes(mode);
   function reason(e){
     const day=short(e.changed);
+    if(e.against && ['live','watch','reset'].includes(e.state)){
+      const relation=e.bull?t('低于','below'):t('高于','above');
+      return t('最近收盘价'+relation+'确认价，走势与信号相反。'+
+          (e.state==='watch'?'等待下一次收盘。':'仍在跟踪。'),
+        'The latest close was '+relation+' the confirmation price, against the signal. '+
+          (e.state==='watch'?'Awaiting the next close.':'Tracking continues.'));
+    }
     switch(e.state){
       case 'forming':return t('本根 K 线尚未定稿，信号可能改变或消失。','This bar is still updating. The signal may change or disappear.');
-      case 'live':return t('截至最近一次收盘，该信号仍在持续。','This signal was ongoing at the latest close.');
+      case 'live':return t('截至最近一次收盘，信号跟踪仍在持续。','Tracking was ongoing at the latest close.');
       case 'watch':return t(day+' 收盘时走势减弱，等待下一次收盘。',day+' · The move weakened. Awaiting the next close.');
-      case 'reset':return t(day+' 收盘时价格回到原方向，信号继续。',day+' · Price moved back in the original direction. The signal continues.');
+      case 'reset':return t(day+' 收盘后解除观察，继续跟踪。',day+' · The watch ended at the close. Tracking continues.');
       case 'ended':return t(day+' 收盘时，价格走势不再支持原方向，信号结束。',day+' · The signal ended because closing prices no longer supported the move.');
       case 'superseded':case 'opposite':return t(day+' 出现反向预警，原信号结束。',day+' · An opposite alert ended the earlier signal.');
       case 'confirmed':return t(day+' 预警已确认为'+(e.bull?'看多信号 B。':'看空信号 S。'),day+' · The alert was confirmed as a '+(e.bull?'bullish signal (B).':'bearish signal (S).'));
@@ -157,7 +164,7 @@
     for(const [key,description] of [
       [t('形成中','Forming'),t('图表和列表同步显示盘中标记。收盘数据更新前，标记可能消失，也不会结束原来的信号。','Intrabar markers appear on the chart and in the list. They can disappear and do not end earlier signals until closing data is available.')],
       [t('预警','Alerts'),t('eB 表示看多预警，eS 表示看空预警。预警出现后，走势还需要进一步确认。','eB is a bullish alert. eS is a bearish alert. Both await confirmation.')],
-      [t('确认','Confirmation'),t('B 表示看多信号已确认，S 表示看空信号已确认。部分预警会在确认前结束。','B confirms a bullish signal. S confirms a bearish signal. Some alerts end without confirmation.')],
+      [t('确认','Confirmation'),t('B 表示看多确认，S 表示看空确认。部分预警会在确认前结束。跟踪期间，若最近收盘价低于看多确认价或高于看空确认价，解读会提示走势相反。原标记保持不变。','B confirms a bullish signal and S a bearish one. Some alerts end without confirmation. While tracking, a close below a B price or above an S price is flagged in the details. The original marker stays in place.')],
       [t('观察与结束','Watch and end states'),t('走势减弱时，信号进入观察。如果走势恢复，信号会继续。如果收盘走势不再支持原方向，或出现反向预警，信号就会结束。「已结束」只说明信号已停止跟踪，不评价当时的判断对错。','A weakening move puts a signal on watch. It can resume if the move recovers. The signal ends when closing prices no longer support it or an opposite alert appears. “Ended” describes when tracking stopped, regardless of the outcome.')],
       [t('可选筛选','Optional filter'),t('点击图表上方的「筛选」，只显示价格同向延续且偏离不超过 2 ATR 的确认信号。ATR 衡量价格波动幅度。点击「全部信号」可恢复原图。','Select Filter to see confirmed signals with follow-through and a gap of up to 2 ATR. ATR measures price volatility. Select All signals to restore every marker.')],
       [t('图表与历史','Chart and history'),t('默认显示图表上的全部信号。解读以已收盘的 K 线为准，已结束的记录收在「历史信号」中。展开或收起历史不影响图表。合并模式可将相隔不超过 5 根的反向预警归组。信号不代表未来涨跌概率。','The chart starts with all signals. Details use closed bars. Opening or closing history leaves the chart unchanged. Group mode combines opposing alerts up to five bars apart. Signals are not forecast probabilities.')]

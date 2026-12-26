@@ -1106,8 +1106,32 @@
       if (version !== S.loadVersion || (owner && (!window.hasMarketAccess?.() || owner !== window.__AUTH_USER_ID__))) return false;
       if (!owner && window.hasMarketAccess?.()) return load();
       if ((raw.symbol && raw.symbol !== symbol) || (raw.tf && raw.tf.toLowerCase() !== tf.toLowerCase())) throw new Error("snapshot_mismatch");
-      if (background && S.lastSnapshot?.symbol === symbol && S.lastSnapshot.tf === tf &&
-          Number(raw.meta?.ts) < Number(S.lastSnapshot.meta?.ts)) throw new Error("snapshot_older");
+      const incoming = normalizeSnapshot(raw);
+      if (background && S.lastSnapshot?.symbol === symbol && S.lastSnapshot.tf === tf) {
+        // A freshly generated response can still contain an older feed window.
+        // Allow revisions (including preview removal) on the same final bar.
+        const tail = Number(incoming.bars.at(-1)?.time);
+        if (!Number.isFinite(tail) || tail < Number(S.lastSnapshot.bars.at(-1)?.time) ||
+            Number(incoming.meta?.ts) < Number(S.lastSnapshot.meta?.ts)) throw new Error("snapshot_older");
+      }
+      if (owner && raw.signal_tools) {
+        const tools = raw.signal_tools;
+        const markers = new Map(incoming.signals.map(x => [+x.time, x.side || x.label || x.text]));
+        const entries = tools.preview ? [...tools.events, tools.preview] : tools.events;
+        for (const e of entries) {
+          if (+incoming.bars[e.i]?.time !== +e.time || markers.get(+e.time) !== e.side ||
+              e.bull !== e.side.endsWith("B") || e.early !== e.side.startsWith("e")) {
+            throw new Error("signal_snapshot_mismatch");
+          }
+          markers.delete(+e.time);
+        }
+        // Older servers announce an in-progress marker without a preview row.
+        // Only that one open bar can legitimately be missing from the inspector.
+        if (tools.forming && !tools.preview && tools.last === incoming.bars.length - 2) {
+          markers.delete(+incoming.bars.at(-1)?.time);
+        }
+        if (markers.size) throw new Error("signal_snapshot_incomplete");
+      }
       S.failures = 0;
       renderSnapshot(symbol, tf, raw, owner ? raw.signal_tools : null);
       if (owner) {
