@@ -43,6 +43,7 @@
     const b=node('button',cls,text); b.type='button'; b.addEventListener('click',fn);return b;
   }
   const states={
+    forming:['形成中','Forming'],
     pending:['等待确认','Pending'],confirmed:['已确认','Confirmed'],missed:['未确认','Not confirmed'],
     superseded:['已转向','Reversed'],live:['持续中','Ongoing'],watch:['观察中','Watch'],
     ended:['已结束','Ended'],opposite:['反向结束','Reversed'],reset:['恢复原方向','Resumed']
@@ -51,6 +52,7 @@
   function reason(e){
     const day=short(e.changed);
     switch(e.state){
+      case 'forming':return t('本根 K 线尚未定稿，信号可能改变或消失。','This bar is still updating. The signal may change or disappear.');
       case 'live':return t('截至最近一次收盘，该信号仍在持续。','This signal was ongoing at the latest close.');
       case 'watch':return t(day+' 收盘时走势减弱，等待下一次收盘。',day+' · The move weakened. Awaiting the next close.');
       case 'reset':return t(day+' 收盘时价格回到原方向，信号继续。',day+' · Price moved back in the original direction. The signal continues.');
@@ -62,7 +64,11 @@
     }
   }
   function badge(e){return node('span','sgBadge '+(e.bull?'sgBuy':'sgSell')+(e.early?' sgEarly':''),e.side)}
-  function title(e){return e.early?(e.bull?t('看多预警','Bullish alert'):t('看空预警','Bearish alert')):(e.bull?t('看多确认','Bullish signal'):t('看空确认','Bearish signal'))}
+  function title(e){
+    if(e.early)return e.bull?t('看多预警','Bullish alert'):t('看空预警','Bearish alert');
+    if(e.state==='forming')return e.bull?t('看多信号','Bullish setup'):t('看空信号','Bearish setup');
+    return e.bull?t('看多确认','Bullish signal'):t('看空确认','Bearish signal');
+  }
   const guide=node('dialog','sgGuide');
   guide.setAttribute('aria-labelledby','sgGuideTitle');
   document.body.append(guide);
@@ -114,7 +120,7 @@
     icon?.setAttribute('d',lock);
     $('signalStrip').hidden=!binding;
   }
-  function enableTools(){
+  function enableTools(keepOptions){
     toggle.removeAttribute('data-locked');
     toggle.removeAttribute('aria-label');
     if(funnel)icon.setAttribute('d',funnel);
@@ -123,7 +129,7 @@
     $('signalHistory').hidden=false;
     filter.disabled=false;
     filter.setAttribute('aria-label',t('筛选图表与记录','Filter chart and history'));
-    filter.replaceChildren(...Object.entries(modes).map(([key,label])=>new Option(t(...label),key)));
+    if(!keepOptions)filter.replaceChildren(...Object.entries(modes).map(([key,label])=>new Option(t(...label),key)));
     filter.value=mode;
   }
   function waitForTools(){
@@ -149,6 +155,7 @@
     heading.id='sgGuideTitle';
     guide.replaceChildren(heading);
     for(const [key,description] of [
+      [t('形成中','Forming'),t('图表和列表同步显示盘中标记。收盘数据更新前，标记可能消失，也不会结束原来的信号。','Intrabar markers appear on the chart and in the list. They can disappear and do not end earlier signals until closing data is available.')],
       [t('预警','Alerts'),t('eB 表示看多预警，eS 表示看空预警。预警出现后，走势还需要进一步确认。','eB is a bullish alert. eS is a bearish alert. Both await confirmation.')],
       [t('确认','Confirmation'),t('B 表示看多信号已确认，S 表示看空信号已确认。部分预警会在确认前结束。','B confirms a bullish signal. S confirms a bearish signal. Some alerts end without confirmation.')],
       [t('观察与结束','Watch and end states'),t('走势减弱时，信号进入观察。如果走势恢复，信号会继续。如果收盘走势不再支持原方向，或出现反向预警，信号就会结束。「已结束」只说明信号已停止跟踪，不评价当时的判断对错。','A weakening move puts a signal on watch. It can resume if the move recovers. The signal ends when closing prices no longer support it or an opposite alert appears. “Ended” describes when tracking stopped, regardless of the outcome.')],
@@ -168,10 +175,20 @@
       const head=node('div','sgHead');
       head.append(badge(e),node('b','',title(e)),node('span','sgState',t(...states[e.state])));
       const when=btn('sgLocate',stamp(e.i)+'  ·  '+t('定位图表','Show on chart')+' ↗',()=>current.locate(e.i));
-      const nums=e.early?t('预警收盘 ','Alert close ')+number(e.c):
+      const nums=e.state==='forming'?t('当前价 ','Current price ')+number(e.c):
+        e.early?t('预警收盘 ','Alert close ')+number(e.c):
         e.from==null?t('确认收盘 ','Confirmation close ')+number(e.c):
         t('预警 → 确认  ','Alert → confirmation  ')+number(e.from)+' → '+number(e.c);
       body.append(head,when,node('div','sgNums',nums),node('div','sgWhy',reason(e)));
+      if(e.from!=null && (e.bull?e.c<e.from:e.c>e.from)){
+        body.append(node('div','sgDim',e.bull?t('确认价低于预警价。','Confirmation was below the alert price.'):t('确认价高于预警价。','Confirmation was above the alert price.')));
+      }
+      const newest=current.events.find(item=>isOpen(item)&&matches(item));
+      if(newest && newest.time!==e.time){
+        body.append(btn('sgLocate',t('最新 ','Latest ')+newest.side+' · '+t(...states[newest.state])+' ↗',()=>{
+          selected=newest.time;render(true,false);
+        }));
+      }
     }else{
       const latest=current.events[0],unfiltered=mode==='all'||mode==='group';
       let message;
@@ -192,10 +209,10 @@
       if(hasHistory)body.append(node('div','sgDim',t('展开「历史信号」可查看当时的解读和结束原因。','Expand Signal history to review past signals and why they ended.')));
       else if(latest)body.append(btn('sgLocate',t('查看全部信号','Show all signals'),()=>change('all')));
     }
-    if(forming){
+    if(forming && !current.tools.preview){
       if(e || (current.events.length && mode!=='all' && mode!=='group'))body.append(node('div','sgDim',t('最新信号待收盘后解读。','The latest signal is pending the bar close.')));
     }
-    else if(last>=0 && last<snap.bars.length-1)body.append(node('div','sgDim',t('解读截至 ','Based on bars through ')+stamp(last)));
+    else if(e?.state!=='forming' && last>=0 && last<snap.bars.length-1)body.append(node('div','sgDim',t('解读截至 ','Based on bars through ')+stamp(last)));
   }
   function render(reset=false,redraw=true){
     if(!allowed())return reconcileAccess();
@@ -298,7 +315,7 @@
     if(current && current.owner!==window.__AUTH_USER_ID__){
       current=null;resetSelection();
     }
-    enableTools();
+    enableTools(newSnapshot && !!current);
     if(!binding?.tools){
       waitForTools();
       if(binding && newSnapshot)binding.draw(binding.snap.signals);
@@ -306,11 +323,14 @@
     }
     if(!newSnapshot && current)return render(false,false);
     const {snap,tools}=binding;
-    const reset=!current || current.snap.symbol!==snap.symbol || current.snap.tf!==snap.tf ||
-      current.snap.bars.at(-1)?.time!==snap.bars.at(-1)?.time;
+    const reset=!current || current.snap.symbol!==snap.symbol || current.snap.tf!==snap.tf;
     if(reset){selected=null;expanded.clear();historyOpen=mode==='ended'}
     const byTime=new Map(snap.signals.map(s=>[+s.time,s]));
-    const events=tools.events.map(e=>({...e,raw:byTime.get(e.time)}));
+    const source=tools.preview?[tools.preview,...tools.events]:tools.events;
+    const events=source.map(e=>({...e,raw:byTime.get(e.time)}));
+    // Follow the latest row automatically, but keep an explicit history selection.
+    if(!reset && selected===current.events.find(matches)?.time)selected=null;
+    if(!reset && current.snap.bars[0]?.time!==snap.bars[0]?.time)expanded.clear();
     current={...binding,owner:window.__AUTH_USER_ID__,last:tools.last,forming:tools.forming,events};
     render(reset);
   }

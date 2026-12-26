@@ -70,15 +70,22 @@
     });
   }
 
-  function setTopText(sym, lastClose) {
+  function snapshotHint(meta, stale = false) {
+    const zh = document.documentElement.lang.startsWith("zh");
+    const ts = Number(meta?.ts);
+    if (!ts) return window.DARRIUS_T?.("marketSnapshotLoaded") || "Market snapshot loaded";
+    const label = new Date(ts * 1000).toLocaleTimeString("en-GB", {
+      timeZone: "America/New_York", hour: "2-digit", minute: "2-digit", second: "2-digit"
+    });
+    return (stale ? (zh ? "更新失败 " : "Stale ") : (zh ? "快照 " : "Snapshot ")) + label + " ET";
+  }
+
+  function setTopText(sym, lastClose, meta) {
     safeRun("topText", () => {
       if ($("symText")) $("symText").textContent = sym;
-      if ($("priceText") && lastClose != null) $("priceText").textContent = Number(lastClose).toFixed(2);
-      setHint(
-        window.DARRIUS_T?.(
-          "marketSnapshotLoaded"
-        ) || "Market snapshot loaded"
-      );
+      if ($("priceText") && lastClose != null) $("priceText").textContent = Number(lastClose).toFixed(Math.abs(lastClose)<1?4:2);
+      setHint(window.hasMarketAccess?.() ? snapshotHint(meta, S.failures > 0) :
+        window.DARRIUS_T?.("lockedSubscribeToUnlock") || "Locked: subscribe to unlock Symbol/Timeframe.");
     });
   }
 
@@ -632,6 +639,10 @@
     lastSnapshot: null,
     signalTools: null,
     loadVersion: 0,
+    refreshTimer: null,
+    target: null,
+    request: null,
+    failures: 0,
   };
 
   document.addEventListener(
@@ -639,6 +650,7 @@
     () => {
       if (S.lastSnapshot) {
         updateMetaBadge(S.lastSnapshot);
+        if (S.target && !S.request) setHint(snapshotHint(S.lastSnapshot.meta, S.failures > 0));
       }
     }
   );
@@ -913,8 +925,7 @@
   // -----------------------------
   // Network: fetch snapshot
   // -----------------------------
-  async function fetchSnapshot(symbol, tf, limit, member) {
-    const source = readSourceFromUI();
+  async function fetchSnapshot(symbol, tf, limit, member, source, signal) {
     const endpoint = member ? "signal-snapshot" : "snapshot";
 
     const url =
@@ -927,7 +938,8 @@
 
     let resp, text;
     try {
-      resp = await fetch(url, { method: "GET", mode: "cors", cache: "no-store", credentials: "include" });
+      resp = await fetch(url, { method: "GET", mode: "cors", cache: "no-store", credentials: "include", signal });
+      if (signal.aborted) throw new Error("snapshot_cancelled");
       if ((resp.status === 401 || resp.status === 403) && window.hasMarketAccess?.()) {
         window.__ENTITLEMENT__ = null;
         window.dispatchEvent(new CustomEvent("darrius:subscription-status", {detail:null}));
@@ -966,10 +978,16 @@
 
     bars = applyTrendColorsToBars(bars);
 
-    S.candle.setData(bars);
-
     const last = bars[bars.length - 1];
-    setTopText(symbol, last && last.close);
+    const precision = Math.abs(last.close) < 1 ? 4 : 2;
+    if (precision !== (S.precision || 2)) {
+      for (const series of [S.candle, S.ema, S.aux]) {
+        series.applyOptions({priceFormat:{type:"price",precision,minMove:precision === 4 ? 0.0001 : 0.01}});
+      }
+    }
+    S.precision = precision;
+    S.candle.setData(bars);
+    setTopText(symbol, last && last.close, snap.meta);
 
     const tgEMA = $("tgEMA");
     const tgAux = $("tgAux");
@@ -1036,29 +1054,86 @@
     });
   }
 
+  function canRefresh(target) {
+    return target && target === S.target && target.owner === window.__AUTH_USER_ID__ &&
+      window.hasMarketAccess?.() && !document.hidden && navigator.onLine !== false;
+  }
+
+  function scheduleRefresh(target, seconds) {
+    clearTimeout(S.refreshTimer);
+    if (!canRefresh(target)) return;
+    S.refreshTimer = setTimeout(() => {
+      if (canRefresh(target) && !S.request) requestSnapshot(target, true);
+    }, Math.max(1, seconds) * 1000);
+  }
+
+  function resumeRefresh() {
+    if (S.request || !canRefresh(S.target)) return;
+    scheduleRefresh(S.target, 1);
+  }
+  document.addEventListener("visibilitychange", () => {
+    if (document.hidden) clearTimeout(S.refreshTimer);
+    else resumeRefresh();
+  });
+  window.addEventListener("online", resumeRefresh);
+  window.addEventListener("offline", () => {
+    clearTimeout(S.refreshTimer);
+    if (S.target && S.lastSnapshot) setHint(snapshotHint(S.lastSnapshot.meta, true));
+  });
+
   async function load() {
     if (!ensureChart()) return;
+    clearTimeout(S.refreshTimer);
+    S.request?.abort();
+    S.failures = 0;
+    const owner = window.hasMarketAccess?.() ? window.__AUTH_USER_ID__ : null;
+    const target = {
+      owner, symbol: owner ? readSymbolFromUI() : DEFAULTS.symbol,
+      tf: owner ? getTF(S.opts.tfElId) : DEFAULTS.tf, source: readSourceFromUI()
+    };
+    S.target = owner ? target : null;
+    setHint(window.DARRIUS_T?.("loadingMarketSnapshot") || "Loading market snapshot...");
+    return requestSnapshot(target, false);
+  }
+
+  async function requestSnapshot(target, background) {
+    const {owner, symbol, tf, source} = target;
     const version = ++S.loadVersion;
+    const controller = S.request = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 45000);
     try {
-      const owner = window.hasMarketAccess?.() ? window.__AUTH_USER_ID__ : null;
-      const symbol = owner ? readSymbolFromUI() : DEFAULTS.symbol;
-      const tf = owner ? getTF(S.opts.tfElId) : DEFAULTS.tf;
-      const limit = DEFAULTS.limit;
-
-      const ds = readSourceFromUI();
-      setHint(
-        window.DARRIUS_T?.("loadingMarketSnapshot") ||
-        "Loading market snapshot..."
-      );
-
-      const raw = await fetchSnapshot(symbol, tf, limit, !!owner);
+      const raw = await fetchSnapshot(symbol, tf, DEFAULTS.limit, !!owner, source, controller.signal);
       if (version !== S.loadVersion || (owner && (!window.hasMarketAccess?.() || owner !== window.__AUTH_USER_ID__))) return false;
       if (!owner && window.hasMarketAccess?.()) return load();
+      if ((raw.symbol && raw.symbol !== symbol) || (raw.tf && raw.tf.toLowerCase() !== tf.toLowerCase())) throw new Error("snapshot_mismatch");
+      if (background && S.lastSnapshot?.symbol === symbol && S.lastSnapshot.tf === tf &&
+          Number(raw.meta?.ts) < Number(S.lastSnapshot.meta?.ts)) throw new Error("snapshot_older");
+      S.failures = 0;
       renderSnapshot(symbol, tf, raw, owner ? raw.signal_tools : null);
-
+      if (owner) {
+        safeRun("chartLink", () => {
+          const url = new URL(location.href);
+          if (!url.searchParams.has("symbol") && !url.searchParams.has("tf")) return;
+          url.searchParams.set("symbol", symbol);
+          url.searchParams.set("tf", tf);
+          if (url.href !== location.href) history.replaceState(history.state, "", url.href);
+        });
+        const interval = Math.min(21600, Math.max(60, Number(raw.meta?.refresh_after) || 60));
+        const age = raw.cached ? Math.max(0, Date.now()/1000 - Number(raw.meta?.ts || 0)) : 0;
+        scheduleRefresh(target, Math.max(20, interval - Math.min(age, interval-20)));
+      }
       return true;
     } catch (e) {
       if (version !== S.loadVersion) return false;
+      if (owner && target !== S.target) return false;
+      if (owner) {
+        scheduleRefresh(target, Math.min(300, 60 * 2 ** S.failures));
+        S.failures++;
+      }
+      if (background && S.lastSnapshot?.symbol === symbol && S.lastSnapshot.tf === tf) {
+        setHint(snapshotHint(S.lastSnapshot.meta, true));
+        return false;
+      }
       const msg = (e && e.message) ? e.message : String(e);
       console.error("[ChartCore] LOAD_FAIL", msg, e);
       const snapshotFailedTemplate =
@@ -1072,16 +1147,31 @@
         )
       );
       return false;
+    } finally {
+      clearTimeout(timeout);
+      if (S.request === controller) S.request = null;
+    }
+  }
+
+  function discardMemberSnapshot() {
+    S.signalTools = null;
+    if (S.target) {
+      clearTimeout(S.refreshTimer);
+      S.target = null;
+      ++S.loadVersion;
+      S.request?.abort();
+      S.request = null;
     }
   }
 
   // The public TSLA request may finish before the session is verified.
   window.addEventListener("darrius:subscription-status", () => {
-    if (!window.hasMarketAccess?.()) S.signalTools = null;
+    if (!window.hasMarketAccess?.()) discardMemberSnapshot();
     else if (S.lastSnapshot && !S.signalTools) load();
+    else if (S.target && S.lastSnapshot && !S.request) setHint(snapshotHint(S.lastSnapshot.meta, S.failures > 0));
   });
   window.addEventListener("darrius:auth-changed", () => {
-    if (!window.hasMarketAccess?.()) S.signalTools = null;
+    if (!window.hasMarketAccess?.() || (S.target && S.target.owner !== window.__AUTH_USER_ID__)) discardMemberSnapshot();
   });
 
   function applyToggles() {
