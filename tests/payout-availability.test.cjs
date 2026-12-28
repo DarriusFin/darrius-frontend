@@ -7,7 +7,7 @@ const source=fs.readFileSync(path.join(__dirname,'../js/payout.js'),'utf8');
 const tick=()=>new Promise(resolve=>setImmediate(resolve));
 function setup(){
  const nodes=new Map();
- const el=id=>{if(!nodes.has(id))nodes.set(id,{innerHTML:'',textContent:'',value:'',files:[],addEventListener(){},dispatchEvent(){}});return nodes.get(id);};
+ const el=id=>{if(!nodes.has(id))nodes.set(id,{innerHTML:'',textContent:'',value:'',files:[],querySelector:()=>null,scrollIntoView(){},addEventListener(){},dispatchEvent(){}});return nodes.get(id);};
  const requests=[];
  vm.runInNewContext(source,{location:{pathname:'/payout.html',search:'?lang=zh'},window:{addEventListener(){}},document:{getElementById:el,documentElement:{},querySelectorAll:()=>[],querySelector:()=>null},URLSearchParams,AbortController,setTimeout,clearTimeout,TypeError,Event,fetch:()=>new Promise((resolve,reject)=>requests.push({resolve,reject}))});
  const respond=(status,data)=>requests.shift().resolve({ok:status===200,json:async()=>data});
